@@ -12,6 +12,8 @@ Read `prds/config.md` for session limits, model settings, `advisor_mode`, `sweep
 
 **Config drift check (passive):** Run `norman-state config-check`. If it reports missing or invalid keys, print one non-blocking notice (e.g. `config.md is missing 2 settings; run 'norman upgrade' to reconcile.`) and continue with read-time defaults. Do NOT prompt, apply changes, or halt. Show it at most once per session.
 
+**Layout check:** Run `norman-state status --json`. If it reports the "outside a '## Phase N:' heading" warning or any `UNKNOWN` status count, the project's `prds/` is in an older layout: tell the user to run `norman upgrade` (it runs `norman-state migrate`) and stop. Do not guess which rows or statuses are meant. Rows that migrate lists under "needs a decision" are fixed by hand.
+
 ### Step 1: Read State
 
 Do not read `prds/TASKS.md`; `norman-state` reports it. Read `prds/progress.md` for patterns only.

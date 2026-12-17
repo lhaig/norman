@@ -109,6 +109,7 @@ Because all state is in files and every task ends in a git commit, you can kill 
 | `config-check` | Report missing, invalid and unknown keys in `prds/config.md` (advisory) |
 | `done` | `done N --note TEXT [--pattern TEXT]...`: set a task DONE, move its PRD, collapse the phase, log progress |
 | `import-prd` | `git mv` a PRD from `prds/research/` to `prds/backlog/` |
+| `migrate` | Bring an older `prds/` to the current layout: task tables, phase headings, status words, folders and `config.md` keys (dry run unless `--apply`; `--diff` shows the TASKS.md changes) |
 | `next` | List ready, resumable, blocked and waiting tasks (`--json` available) |
 | `prune` | Collapse fully-DONE phases into `TASKS-archive.md` (dry run unless `--apply`) |
 | `start` | `start N`: set a task ACTIVE and move its PRD from `backlog/` to `active/` |

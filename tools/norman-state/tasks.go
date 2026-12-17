@@ -288,65 +288,44 @@ func ParseTasks(data []byte) (*TaskFile, error) {
 	srcLines, final := splitLines(data)
 	f.finalNewline = final
 	var (
-		cur     *Phase
-		inTable bool
-		lay     *layout // non-nil inside a task table
-		fullNm  = map[*Phase]string{}
-		fence   bool
+		cur    *Phase
+		sc     tableScan
+		fullNm = map[*Phase]string{}
 	)
 	for i, text := range srcLines {
 		line := strings.TrimSpace(text)
-		tl := taskLine{text: text}
-		if strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~") {
-			fence = !fence
-			tl.fenced = true
-		} else if fence {
-			tl.fenced = true
-		}
-		switch {
-		case tl.fenced:
-			inTable, lay = false, nil
-		case strings.HasPrefix(line, "|"):
-			cells, starts, end := splitRowPos(line)
-			switch {
-			case !inTable:
-				inTable = true
-				lay = nil
-				if l, ok := newLayout(cells); ok {
-					lay = l
-				}
-			case lay == nil || isSeparator(cells) || isHeaderLike(cells, lay):
-			default:
-				row, err := f.taskRow(i+1, text, line, cells, starts, end, lay, cur)
-				if err != nil {
-					return nil, err
-				}
-				if row != nil {
-					tl.row = row
-					cur.Rows = append(cur.Rows, row)
-				}
-			}
-		case phaseHeadingRe.MatchString(line):
-			m := phaseHeadingRe.FindStringSubmatch(line)
-			n, err := strconv.Atoi(m[1])
+		kind, cells, starts, end := sc.next(text)
+		tl := taskLine{text: text, fenced: kind == scanFenced}
+		switch kind {
+		case scanRow:
+			row, err := f.taskRow(i+1, text, line, cells, starts, end, sc.lay, cur)
 			if err != nil {
-				return nil, fmt.Errorf("tasks file line %d: bad phase number: %w", i+1, err)
+				return nil, err
 			}
-			cur = &Phase{Number: n, Name: m[2]}
-			fullNm[cur] = m[2]
-			if c := collapsedHeadingRe.FindStringSubmatch(m[2]); c != nil {
-				cur.Name = c[1]
-				cur.Collapsed = true
-				cur.CollapsedCount, _ = strconv.Atoi(c[2])
-				cur.CollapsedDate = c[3]
+			if row != nil {
+				tl.row = row
+				cur.Rows = append(cur.Rows, row)
 			}
-			f.Phases = append(f.Phases, cur)
-			inTable, lay = false, nil
-		case strings.HasPrefix(line, "# ") || strings.HasPrefix(line, "## "):
-			cur = nil
-			inTable, lay = false, nil
-		default:
-			inTable, lay = false, nil
+		case scanText:
+			switch {
+			case phaseHeadingRe.MatchString(line):
+				m := phaseHeadingRe.FindStringSubmatch(line)
+				n, err := strconv.Atoi(m[1])
+				if err != nil {
+					return nil, fmt.Errorf("tasks file line %d: bad phase number: %w", i+1, err)
+				}
+				cur = &Phase{Number: n, Name: m[2]}
+				fullNm[cur] = m[2]
+				if c := collapsedHeadingRe.FindStringSubmatch(m[2]); c != nil {
+					cur.Name = c[1]
+					cur.Collapsed = true
+					cur.CollapsedCount, _ = strconv.Atoi(c[2])
+					cur.CollapsedDate = c[3]
+				}
+				f.Phases = append(f.Phases, cur)
+			case strings.HasPrefix(line, "# ") || strings.HasPrefix(line, "## "):
+				cur = nil
+			}
 		}
 		f.lines = append(f.lines, tl)
 	}
@@ -359,6 +338,60 @@ func ParseTasks(data []byte) (*TaskFile, error) {
 		}
 	}
 	return f, nil
+}
+
+// scanKind classifies one source line of a tasks file.
+type scanKind int
+
+const (
+	scanText   scanKind = iota // outside a table and a code fence
+	scanFenced                 // inside (or opening or closing) a code fence
+	scanHeader                 // first line of a table
+	scanMarkup                 // any other line of a non-task table, or a separator or repeated header
+	scanRow                    // a candidate row of a task table
+)
+
+// tableScan walks the lines of a tasks file and tracks code fences and
+// tables, the state ParseTasks and migrate share. After next returns scanHeader
+// or scanRow, lay is the layout of that line's table (nil for scanMarkup of a
+// non-task table).
+type tableScan struct {
+	fence, inTable bool
+	lay            *layout
+}
+
+// next classifies text and, for a table line, returns its cells. Any line that
+// is not a table line ends the current table.
+func (s *tableScan) next(text string) (k scanKind, cells []string, starts []int, end int) {
+	line := strings.TrimSpace(text)
+	fenced := false
+	if strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~") {
+		s.fence = !s.fence
+		fenced = true
+	} else if s.fence {
+		fenced = true
+	}
+	switch {
+	case fenced:
+		s.inTable, s.lay = false, nil
+		return scanFenced, nil, nil, 0
+	case strings.HasPrefix(line, "|"):
+		cells, starts, end = splitRowPos(line)
+		if !s.inTable {
+			s.inTable = true
+			s.lay = nil
+			if l, ok := newLayout(cells); ok {
+				s.lay = l
+			}
+			return scanHeader, cells, starts, end
+		}
+		if s.lay == nil || isSeparator(cells) || isHeaderLike(cells, s.lay) {
+			return scanMarkup, cells, starts, end
+		}
+		return scanRow, cells, starts, end
+	}
+	s.inTable, s.lay = false, nil
+	return scanText, nil, nil, 0
 }
 
 // isHeaderLike reports whether cells repeat the header (every cell names the

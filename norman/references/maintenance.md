@@ -36,22 +36,26 @@ Check current state (incomplete tasks, uncommitted changes), then offer:
 
 Start with: "norman upgrade"
 
-Reconcile an existing project's `prds/config.md` with the config schema of the current skill version. Projects set up by an older norman keep working (missing keys fall back to hardcoded defaults at read-time), but their `config.md` never gains the newer settings unless added by hand. This mode surfaces exactly what's missing, stale, or invalid and applies operator-approved changes.
+Bring an existing project's `prds/` (task tables, phase headings, status words, folders) to the current layout with `norman-state migrate`, then reconcile `prds/config.md` with the config schema of the current skill version. Projects set up by an older norman keep working (missing keys fall back to hardcoded defaults at read-time), but their `config.md` never gains the newer settings unless added by hand. This mode surfaces exactly what's missing, stale, or invalid and applies operator-approved changes.
 
 **Non-destructive by contract:** existing keys with valid values are NEVER overwritten — an operator's chosen values (custom models, session limits, project commands) are preserved. The mode only ever *adds* missing keys and *flags* problems for the operator to decide on.
 
 ### Process
 
-1. **Locate config** — Read `prds/config.md`.
-   - If it doesn't exist: there's nothing to upgrade. Tell the user to run `norman plan` or `norman import` to create one, and exit.
+1. **Migrate the layout** — Run `norman-state migrate` (a dry run; add `--diff` to see the TASKS.md and TASKS-archive.md changes). It brings an older project's `prds/` to the current layout: task tables converted to `| # | Task | PRD | Status | Notes |`, `Needs` columns moved into Notes as `needs: ...`, unescaped pipes escaped, task rows outside a `## Phase N:` heading put under a numbered phase heading, older status words mapped (`SUPERSEDED` to `DONE`, `PARKED` to `BLOCKED`, `CODE DONE...` to `PARTIAL`, and so on, with the original text kept in Notes as `was: ...`), and the missing `research/`, `backlog/`, `active/` and `done/` folders created. Lines it does not need to change stay as they are. Show the user its output, including the rows listed under "needs a decision" (an unrecognised status, a duplicate id, a collapsed stub with no archive heading), which migrate leaves as they are for the user to fix by hand. If it reports "nothing to do", go on to step 2. Otherwise ask the user whether to apply it. On yes, run `norman-state migrate --apply`, which also adds the missing `config.md` keys (the same change as `norman-state upgrade --apply`, without `--fix-invalid`), so step 2 then reports little or nothing. Migrate never commits.
+
+2. **Locate config** — Read `prds/config.md`.
+   - If it doesn't exist: there's nothing more to upgrade. Tell the user to run `norman plan` or `norman import` to create one, and go to step 5.
    - If `prds/config.md` is absent but `.norman/config.md` exists: run the Mode 4 Step 0 migration (`.norman/` → `prds/`) first, then continue.
 
-2. **Dry run** — Run `norman-state upgrade` and show its output: missing keys (with default), invalid values, and unknown keys (flagged, never auto-removed; they may be removed settings or operator customisations). Valid keys are left untouched. If there are no differences, report "config.md is already current" and exit. Otherwise ask the user:
+3. **Dry run** — Run `norman-state upgrade` and show its output: missing keys (with default), invalid values, and unknown keys (flagged, never auto-removed; they may be removed settings or operator customisations). Valid keys are left untouched. If there are no differences, report "config.md is already current" and go to step 5. Otherwise ask the user:
    - **A. Apply all** — `norman-state upgrade --apply`, adding `--fix-invalid` if the value corrections are accepted; unknowns stay in place
    - **B. Choose per change** — walk each item; if every addition is accepted, run `--apply` (with `--fix-invalid` if every correction is accepted); otherwise edit `prds/config.md` by hand for the chosen subset. Unknown keys are removed only by hand, and only when the operator explicitly chooses to
    - **C. Cancel** — make no changes
 
-3. **Commit** — `chore: upgrade norman config.md to current schema`. Summarise what changed (added N keys, corrected M values).
+4. **Re-check** — Run `norman-state migrate` again: it must report "nothing to do". Run `norman-state status`: it must show no warning about task rows outside a phase and no UNKNOWN tasks other than the ones listed under "needs a decision".
+
+5. **Commit** — If `norman-state migrate --apply` changed the layout, commit that first as `chore: migrate norman prds/ to the current layout`. Then commit any config change as `chore: upgrade norman config.md to current schema`, summarising what changed (added N keys, corrected M values).
 
 ### Canonical config schema
 

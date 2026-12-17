@@ -123,6 +123,20 @@ func buildUpgradePlan(c *Config) upgradePlan {
 	return p
 }
 
+// applyUpgradePlan edits cfg in memory: it adds the missing keys and, when
+// fixInvalid is set, replaces invalid values. It writes nothing.
+func applyUpgradePlan(cfg *Config, plan upgradePlan, fixInvalid bool) {
+	for _, a := range plan.Add {
+		cfg.AddWithComment(a.Section, a.Key, a.Value, a.Comment)
+	}
+	if fixInvalid {
+		for _, f := range plan.Correct {
+			s, _ := specFor(f.Key)
+			cfg.Set(s.Section, f.Key, f.To)
+		}
+	}
+}
+
 func runUpgrade(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	var apply, fixInvalid bool
 	sd, asJSON, code := maintSetup("upgrade", args, stderr, func(fs *flag.FlagSet) {
@@ -155,15 +169,7 @@ func runUpgrade(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	plan := buildUpgradePlan(cfg)
 	plan.FixInvalid = fixInvalid
 	if apply {
-		for _, a := range plan.Add {
-			cfg.AddWithComment(a.Section, a.Key, a.Value, a.Comment)
-		}
-		if fixInvalid {
-			for _, f := range plan.Correct {
-				s, _ := specFor(f.Key)
-				cfg.Set(s.Section, f.Key, f.To)
-			}
-		}
+		applyUpgradePlan(cfg, plan, fixInvalid)
 		if out := cfg.Bytes(); !bytes.Equal(out, orig) {
 			// WriteFileAtomic does not lock, so refuse if the file moved on.
 			testHook("upgrade.before-recheck")

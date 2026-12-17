@@ -23,6 +23,7 @@ import (
 //
 //	done.before-checks          done: state read, nothing written yet
 //	done.before-progress-check  done: archive and TASKS.md written, progress.md not
+//	migrate.before-recheck      migrate: TASKS.md, archive and config.md built, before the recheck of all three
 //	prune.before-recheck        prune: both files built, before the recheck
 //	start.before-recheck        start: PRD moved, before the TASKS.md recheck
 //	upgrade.before-recheck      upgrade: config.md built, before the recheck

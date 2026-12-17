@@ -1,0 +1,413 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// migrateCases lists the golden cases under testdata/migrate.
+func migrateCases(t *testing.T) []string {
+	t.Helper()
+	ents, err := os.ReadDir(filepath.Join("testdata", "migrate"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range ents {
+		if e.IsDir() {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
+func readCase(t *testing.T, name, side, file string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "migrate", name, side, file))
+	if err != nil {
+		return nil
+	}
+	return b
+}
+
+func TestMigrateGolden(t *testing.T) {
+	for _, name := range migrateCases(t) {
+		t.Run(name, func(t *testing.T) {
+			tasksIn, archiveIn := readCase(t, name, "in", "TASKS.md"), readCase(t, name, "in", "TASKS-archive.md")
+			plan, err := planMigrate(tasksIn, archiveIn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkGolden(t, "migrate/"+name+"/want/TASKS.md", string(plan.Tasks))
+			if archiveIn != nil {
+				checkGolden(t, "migrate/"+name+"/want/TASKS-archive.md", string(plan.Archive))
+			}
+			// The task rows and their ids are the same before and after.
+			for _, c := range []struct {
+				file    string
+				in, out []byte
+			}{{"TASKS.md", tasksIn, plan.Tasks}, {"TASKS-archive.md", archiveIn, plan.Archive}} {
+				if a, b := taskIDs(c.file, c.in), taskIDs(c.file, c.out); !slices.Equal(a, b) {
+					t.Errorf("%s ids changed: %v -> %v", c.file, a, b)
+				}
+			}
+			// A second run has nothing to change and leaves the bytes alone.
+			again, err := planMigrate(plan.Tasks, plan.Archive)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if again.changed() || string(again.Tasks) != string(plan.Tasks) || string(again.Archive) != string(plan.Archive) {
+				t.Errorf("second run is not a no-op: %+v", again.Changes)
+			}
+			// Same decisions before and after: migrate never hides a row.
+			if len(again.Decisions) != len(plan.Decisions) {
+				t.Errorf("decisions %d then %d", len(plan.Decisions), len(again.Decisions))
+			}
+			for _, o := range [][]byte{plan.Tasks, plan.Archive} {
+				tf, err := ParseTasks(o)
+				if err != nil || tf.UnphasedWarning() != "" {
+					t.Errorf("output does not re-parse cleanly: %v %q", err, tf.UnphasedWarning())
+				}
+			}
+		})
+	}
+}
+
+func TestMigrateKeepsUntouchedLinesByteForByte(t *testing.T) {
+	in := readCase(t, "four-col", "in", "TASKS.md")
+	plan, err := planMigrate(in, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"| 3.1 | Keep me | [p.md](backlog/p.md) | TODO | untouched |",
+		"## Phase 3: Already current",
+		"| # | Task | PRD | Status | Notes |\n|---|------|-----|--------|-------|\n| 3.1",
+	} {
+		if !strings.Contains(string(plan.Tasks), want) {
+			t.Errorf("missing %q in\n%s", want, plan.Tasks)
+		}
+	}
+}
+
+func TestMigrateNonTaskTablesUntouched(t *testing.T) {
+	in := readCase(t, "non-task-table", "in", "TASKS.md")
+	plan, err := planMigrate(in, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.changed() || string(plan.Tasks) != string(in) {
+		t.Errorf("non-task tables, fenced rows or empty headings changed: %+v", plan.Changes)
+	}
+}
+
+func TestMigratePhaseNumbering(t *testing.T) {
+	plan, err := planMigrate(readCase(t, "phases", "in", "TASKS.md"), readCase(t, "phases", "in", "TASKS-archive.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	heads := func(b []byte) []string {
+		var out []string
+		for _, l := range strings.Split(string(b), "\n") {
+			if strings.HasPrefix(l, "#") {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	// Archive headings that need numbers are numbered in file order, after
+	// the highest number in either file (7); 13 and 2 are near misses whose
+	// numbers are free.
+	got := heads(plan.Archive)
+	for _, w := range []string{"## Phase 8: Tasks Archive", "## Phase 9: Account data and deletion",
+		"# Phase 13: Hardening", "## Phase 13: Hardening", "## Phase 2: Foundations", "## Phase 5: Ordinary"} {
+		if !slices.Contains(got, w) {
+			t.Errorf("archive headings %q lack %q", got, w)
+		}
+	}
+	gotTasks := heads(plan.Tasks)
+	for _, w := range []string{
+		"## Phase 9: Account data and deletion — 1 task completed 2026-02-01 (see [TASKS-archive.md](TASKS-archive.md))",
+		"## Lost stub — 3 tasks completed 2026-03-01",
+	} {
+		if !slices.Contains(gotTasks, w) {
+			t.Errorf("tasks headings %q lack %q", gotTasks, w)
+		}
+	}
+	for _, w := range []string{"## Phase 10: Phase 5 - Dup of an archive number", "## Phase 11: Phase A: Lettered"} {
+		if !slices.Contains(gotTasks, w) {
+			t.Errorf("tasks headings %q lack %q", gotTasks, w)
+		}
+	}
+	var lost bool
+	for _, d := range plan.Decisions {
+		lost = lost || strings.Contains(d.Detail, "Lost stub")
+	}
+	if !lost {
+		t.Errorf("unmatched stub not listed: %+v", plan.Decisions)
+	}
+	// Every phase number is used once across both files.
+	seen := map[int]string{}
+	for name, b := range map[string][]byte{"TASKS.md": plan.Tasks, "TASKS-archive.md": plan.Archive} {
+		tf, _ := ParseTasks(b)
+		for _, p := range tf.Phases {
+			if p.Collapsed {
+				continue
+			}
+			if o, ok := seen[p.Number]; ok {
+				t.Errorf("phase %d in %s and %s", p.Number, o, name)
+			}
+			seen[p.Number] = name
+		}
+	}
+}
+
+func TestMigrateRowsBeforeAnyHeading(t *testing.T) {
+	plan, err := planMigrate(readCase(t, "no-heading", "in", "TASKS.md"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(plan.Tasks), "## Phase 4: Tasks\n\n| # | Task | PRD | Status | Notes |\n") {
+		t.Errorf("tasks:\n%s", plan.Tasks)
+	}
+}
+
+func TestMigrateDecisions(t *testing.T) {
+	plan, err := planMigrate(readCase(t, "decisions", "in", "TASKS.md"), readCase(t, "decisions", "in", "TASKS-archive.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dup, status bool
+	for _, d := range plan.Decisions {
+		dup = dup || d.ID == "1.1" && strings.Contains(d.Detail, "TASKS.md:7, TASKS.md:8, TASKS-archive.md:7")
+		status = status || d.ID == "B.7" && d.File == "TASKS.md" && d.Line == 9 && strings.Contains(d.Detail, `"maybe"`)
+	}
+	if !dup || !status || len(plan.Decisions) != 2 || plan.changed() {
+		t.Errorf("decisions %+v changes %+v", plan.Decisions, plan.Changes)
+	}
+}
+
+func TestMapStatus(t *testing.T) {
+	tests := []struct {
+		in      string
+		want    string
+		changed bool
+		ok      bool
+	}{
+		{"SUPERSEDED", "DONE", true, true},
+		{"superseded by 65.11", "DONE", true, true},
+		{"CLOSED, CORRECTED 2026-09-11", "DONE (2026-09-11)", true, true},
+		{"WON'T DO", "DONE", true, true},
+		{"Won’t fix", "DONE", true, true},
+		{"WONTFIX", "DONE", true, true},
+		{"MOVED to 22.4, 22.7", "DONE", true, true},
+		{"CODE DONE, DEVICE UNVERIFIED", "PARTIAL", true, true},
+		{"PARTLY DONE", "PARTIAL", true, true},
+		{"APP SIDE DONE (api)", "PARTIAL", true, true},
+		{"PARTIAL: app side", "PARTIAL", true, true},
+		{"PARKED", "BLOCKED", true, true},
+		{"TODO-CONDITIONAL", "BLOCKED", true, true},
+		{"NOT PLANNED FOR THE APP - cost", "BLOCKED", true, true},
+		{"DONE, **HARDWARE VERIFIED 2026-09-27** - x", "DONE (2026-09-27)", true, true},
+		{"DONE, extra", "DONE", true, true},
+		{"DONE: extra", "DONE", true, true},
+		{"Done 2026-10-05", "DONE (2026-10-05)", true, true},
+		{"Done", "DONE", true, true},
+		{"todo", "TODO", true, true},
+		{"DONE", "DONE", false, true},
+		{"DONE (2026-01-02)", "DONE (2026-01-02)", false, true},
+		{"DONE foo", "DONE foo", false, true},
+		{"TODO", "TODO", false, true},
+		{"ACTIVE (since friday)", "ACTIVE (since friday)", false, true},
+		{"SPLITTING", "SPLITTING", false, false},
+		{"RECOMMENDATION READY - OWNER DECISION PENDING", "RECOMMENDATION READY - OWNER DECISION PENDING", false, false},
+		{"", "", false, false},
+		{"maybe", "maybe", false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.in, func(t *testing.T) {
+			got, changed, ok := mapStatus(tt.in)
+			if got != tt.want || changed != tt.changed || ok != tt.ok {
+				t.Errorf("mapStatus(%q) = %q, %v, %v; want %q, %v, %v", tt.in, got, changed, ok, tt.want, tt.changed, tt.ok)
+			}
+		})
+	}
+}
+
+func TestUnifiedDiff(t *testing.T) {
+	a := "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n"
+	b := "1\n2\nX\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n"
+	want := "--- a/prds/F.md\n+++ b/prds/F.md\n@@ -1,6 +1,6 @@\n 1\n 2\n-3\n+X\n 4\n 5\n 6\n@@ -13,3 +13,4 @@\n 13\n 14\n 15\n+16\n"
+	if got := unifiedDiff("F.md", []byte(a), []byte(b)); got != want {
+		t.Errorf("diff:\n%s\nwant:\n%s", got, want)
+	}
+	if unifiedDiff("F.md", []byte(a), []byte(a)) != "" {
+		t.Error("equal inputs gave a diff")
+	}
+}
+
+// migrateFixture is a repo with older state: a 4-column table, a stray
+// heading, no folders and a config.md missing keys.
+func migrateFixture(t *testing.T) string {
+	t.Helper()
+	return maintRepo(t, map[string]string{
+		"TASKS.md":         string(readCase(t, "needs", "in", "TASKS.md")) + "\n## Loose\n\n| # | Task | Status |\n|---|------|--------|\n| 9.1 | Loose | PARKED |\n",
+		"TASKS-archive.md": string(readCase(t, "phases", "in", "TASKS-archive.md")),
+		"config.md":        "## Session Limits\nmax_tasks_per_session: 15\n",
+	})
+}
+
+func TestMigrateDryRunChangesNothing(t *testing.T) {
+	dir := migrateFixture(t)
+	before := snap(t, dir)
+	code, out, errOut := maintRun(t, "migrate", "--dir", dir, "--diff")
+	if code != 0 {
+		t.Fatalf("code %d: %s", code, errOut)
+	}
+	for _, want := range []string{"table converted", "heading renumbered", "status mapped", "needs text kept", "folder: would create prds/research/",
+		"config: would add warn_at_tasks", "dry run: re-run with --apply", "--- a/prds/TASKS.md", "+++ b/prds/TASKS-archive.md"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	if after := snap(t, dir); !after.equal(before) {
+		t.Errorf("dry run changed files")
+	}
+}
+
+func TestMigrateApplyAndSecondRun(t *testing.T) {
+	requireGit(t)
+	dir := migrateFixture(t)
+	rows := func() int {
+		tf, err := ParseTasks([]byte(readPrds(t, dir, "TASKS.md")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, p := range tf.Phases {
+			n += len(p.Rows)
+		}
+		return n
+	}
+	code, out, errOut := maintRun(t, "migrate", "--dir", dir, "--apply")
+	if code != 0 {
+		t.Fatalf("code %d out %q err %q", code, out, errOut)
+	}
+	tf, err := ParseTasks([]byte(readPrds(t, dir, "TASKS.md")))
+	if err != nil || tf.UnphasedWarning() != "" {
+		t.Fatalf("not clean: %v %q", err, tf.UnphasedWarning())
+	}
+	if n := rows(); n != 7 {
+		t.Errorf("rows = %d, want 7", n)
+	}
+	for _, d := range migrateFolders {
+		if st, err := os.Stat(filepath.Join(dir, "prds", d)); err != nil || !st.IsDir() {
+			t.Errorf("folder %s not created", d)
+		}
+	}
+	if !strings.Contains(readPrds(t, dir, "config.md"), "warn_at_tasks") {
+		t.Error("config not upgraded")
+	}
+	// status shows no unknown row (the Loose PARKED row became BLOCKED)
+	_, sout, _ := maintRun(t, "status", "--dir", dir, "--json")
+	var sr statusReport
+	if err := json.Unmarshal([]byte(sout), &sr); err != nil || sr.Counts["UNKNOWN"] != 0 || len(sr.Warnings) != 0 {
+		t.Errorf("status after migrate: %v %+v", err, sr)
+	}
+	after := snap(t, dir)
+	code, out, _ = maintRun(t, "migrate", "--dir", dir, "--apply")
+	if code != 0 || !strings.Contains(out, "nothing to do") {
+		t.Errorf("second run: code %d out %q", code, out)
+	}
+	if again := snap(t, dir); !again.equal(after) {
+		t.Error("second run changed files")
+	}
+	// never commits
+	if n := git(t, dir, "rev-list", "--all", "--count"); n != "0" {
+		t.Errorf("unexpected commits: %s", n)
+	}
+}
+
+func TestMigrateMissingConfigIsSkipped(t *testing.T) {
+	dir := maintRepo(t, map[string]string{"TASKS.md": string(readCase(t, "four-col", "in", "TASKS.md"))})
+	code, out, errOut := maintRun(t, "migrate", "--dir", dir, "--apply")
+	if code != 0 || !strings.Contains(out, "config.md not found") {
+		t.Fatalf("code %d out %q err %q", code, out, errOut)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "prds", "config.md")); err == nil {
+		t.Error("config.md was created")
+	}
+}
+
+func TestMigrateInvalidConfigValueIsNotWork(t *testing.T) {
+	dir := maintRepo(t, map[string]string{"TASKS.md": string(readCase(t, "four-col", "in", "TASKS.md")),
+		"config.md": string(readFixture(t, "real-config.md")) + ""})
+	cfg := strings.Replace(readPrds(t, dir, "config.md"), "advisor_mode: always", "advisor_mode: sometimes", 1)
+	writeConcurrent(t, dir, "config.md", cfg)
+	if code, _, e := maintRun(t, "migrate", "--dir", dir, "--apply"); code != 0 {
+		t.Fatal(e)
+	}
+	code, out, _ := maintRun(t, "migrate", "--dir", dir, "--apply")
+	if code != 0 || !strings.Contains(out, "nothing to do") || !strings.Contains(out, "invalid value left alone") {
+		t.Errorf("second run: %d %q", code, out)
+	}
+	if readPrds(t, dir, "config.md") != cfg {
+		t.Error("invalid value was rewritten")
+	}
+}
+
+func TestMigrateUnreadableConfigDoesNotStopMigration(t *testing.T) {
+	dir := maintRepo(t, map[string]string{"TASKS.md": string(readCase(t, "four-col", "in", "TASKS.md")),
+		"config.md": "## Notes\nfree text without a colon\n"})
+	code, out, errOut := maintRun(t, "migrate", "--dir", dir, "--apply")
+	if code != 0 || !strings.Contains(out, "config.md not read, config step skipped") {
+		t.Fatalf("code %d out %q err %q", code, out, errOut)
+	}
+	if readPrds(t, dir, "config.md") != "## Notes\nfree text without a colon\n" {
+		t.Error("config.md changed")
+	}
+	if !strings.Contains(readPrds(t, dir, "TASKS.md"), "| # | Task | PRD | Status | Notes |") {
+		t.Error("TASKS.md not migrated")
+	}
+}
+
+// TestMigrateConcurrentChangeRefuses races a writer at migrate.before-recheck,
+// once per file, and checks migrate refuses and writes nothing.
+func TestMigrateConcurrentChangeRefuses(t *testing.T) {
+	for _, file := range []string{"TASKS.md", "TASKS-archive.md", "config.md"} {
+		t.Run(file, func(t *testing.T) {
+			dir := migrateFixture(t)
+			before := snap(t, dir)
+			orig := readPrds(t, dir, file)
+			concurrent := orig + "\nconcurrent edit\n"
+			setTestHook(t, "migrate.before-recheck", func() { writeConcurrent(t, dir, file, concurrent) })
+			code, _, errOut := maintRun(t, "migrate", "--dir", dir, "--apply")
+			if code != 1 || !strings.Contains(errOut, "changed while migrating") {
+				t.Fatalf("code %d err %q", code, errOut)
+			}
+			requireRolledBack(t, dir, before, file, concurrent, orig, true)
+		})
+	}
+}
+
+func TestMigrateJSON(t *testing.T) {
+	dir := migrateFixture(t)
+	code, out, errOut := maintRun(t, "migrate", "--dir", dir, "--json")
+	if code != 0 {
+		t.Fatal(errOut)
+	}
+	var res migrateResult
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.NothingToDo || res.Applied || len(res.Changes) == 0 || len(res.Folders) != 4 || res.Stats.StatusesMapped == 0 {
+		t.Errorf("%+v", res)
+	}
+	if code, _, _ := maintRun(t, "migrate", "--dir", dir, "extra"); code != 2 {
+		t.Errorf("stray argument: code %d", code)
+	}
+}
