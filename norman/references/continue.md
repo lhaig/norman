@@ -4,22 +4,26 @@ Start with: "continue norman", "run the norman", or just "norman"
 
 ### Step 0: Initialize Session
 
-Read `prds/config.md`, initialize `session_tasks_completed = 0`, extract session limits.
+Run `command -v norman-state`. If it is missing, tell the user to run `make install` in the norman repo (`make install-codex` on Codex) and stop.
+
+Read `prds/config.md` for session limits, model settings, `advisor_mode`, `sweep_mode` and `progress_compress_after`, and initialize `session_tasks_completed = 0`.
 
 **Migration:** If `prds/config.md` doesn't exist but `.norman/config.md` does, offer to migrate files from `.norman/` to `prds/`.
 
-**Config drift check (passive):** After reading `prds/config.md`, do a lightweight diff of its keys against the canonical schema in Mode 8 (`maintenance.md`). If any canonical keys are missing or hold invalid values, print a single non-blocking notice — e.g. `config.md is missing 2 settings (verify_rigor, advisor_mode); run 'norman upgrade' to reconcile.` — then continue with the session using read-time defaults for the missing keys. This is advisory only: do NOT prompt, apply changes, or halt execution. Show it at most once per session.
+**Config drift check (passive):** Run `norman-state config-check`. If it reports missing or invalid keys, print one non-blocking notice (e.g. `config.md is missing 2 settings; run 'norman upgrade' to reconcile.`) and continue with read-time defaults. Do NOT prompt, apply changes, or halt. Show it at most once per session.
 
 ### Step 1: Read State
 
-Read `prds/TASKS.md` and `prds/progress.md`. Parse task statuses from the table: `DONE` = complete, `TODO` = pending, `ACTIVE` = in progress, `BLOCKED` = blocked.
+Do not read `prds/TASKS.md`; `norman-state` reports it. Read `prds/progress.md` for patterns only.
 
-**Progress compression:** If completed tasks exceed `progress_compress_after`, spawn a support-tier subagent (`quick_model`) to compress progress.md into ~100 lines of deduplicated patterns, key decisions, and last 3 full entries.
+**Progress compression:** If `counts.DONE` from `norman-state status --json` exceeds `progress_compress_after`, spawn a support-tier subagent (`quick_model`) to compress progress.md into ~100 lines of deduplicated patterns, key decisions, and last 3 full entries. `norman-state done` appends the progress entries.
 
 ### Step 2: Find Next Task
 
-**First run of a session (or when multiple phases have TODO items):**
-Present a summary of ready tasks grouped by phase and ask the user which task or phase to start with (see "Asking the user" in SKILL.md), with options like:
+Run `norman-state next --json`. It returns `ready`, `resume` (ACTIVE), `blocked`, `waiting` and `other`; each entry has `id`, `phase`, `phase_name`, `task` (the task description), `prd_path`, `status`, `notes`, `waiting_on`, `unresolved`. `norman-state status` gives the per-phase summary.
+
+**Multiple phases have ready tasks:**
+Present a summary of ready tasks grouped by phase, built from `next`, and ask the user which task or phase to start with (see "Asking the user" in SKILL.md), with options like:
 
 ```
 Ready tasks:
@@ -39,21 +43,21 @@ C. Your choice — pick the highest priority
 
 **After the user picks:** auto-continue top-down within that phase. When a phase completes, ask before jumping to the next one.
 
-**Resuming (ACTIVE tasks exist from a previous session):** skip the question and continue with the in-progress task(s).
+**Resuming (`resume` is non-empty):** skip the question and continue with the in-progress task(s). Do not call `start` for them (it rejects ACTIVE); read `prds/<prd_path>` from `next`.
 
 If only one task is ready across all phases, skip the question and start it directly.
 
-If no tasks are ready: report completion or what's blocking.
+If nothing is ready: report completion, or `blocked` and `waiting` (`waiting_on`, `unresolved`).
 
 ### Steps 3-6 via Workflow (Claude Code only)
 
 When the harness has a Workflow tool (Claude Code), run Steps 3 through 6.2 for the chosen tasks as ONE Workflow script instead of hand-orchestrating subagent calls. Call the Workflow tool with `scriptPath` set to the absolute path of `workflows/norman-continue.js` (resolve it from the directory holding `SKILL.md`, as `subagents.md` is resolved) and `args` per the contract in `workflow.md` (same directory as this file). Do not read the script. This skill's instruction is the user's opt-in to workflow orchestration. On any other harness, skip this section and run the numbered steps directly.
 
 Order of operations:
-1. Orchestrator first runs Step 3.5 (gather project rules) and Step 4 (mark ACTIVE, move PRDs, read acceptance criteria) for EVERY task in the batch.
+1. Orchestrator first runs Step 3.5 (gather project rules) and Step 4 (`norman-state start`, read acceptance criteria) for EVERY task in the batch, one `norman-state` call at a time (never in parallel).
 2. Launch the workflow with the batch. A batch is the ready tasks in the chosen phase with no dependencies between them — a batch of 1 is the normal sequential case. Set `isolate: true` for batches larger than 1 (workers get git worktrees).
 3. The workflow pipelines each task through classify -> advisor plan review -> implement (tests-first, evidence-gated) -> advisor code review with one fix round. Every agent output is JSON-schema validated — no text parsing. The workflow never touches `prds/`, never commits, never asks the user.
-4. The orchestrator processes the returned results per Step 6: commit DONE tasks (Step 6.3 — merging worktree diffs first when isolated, see workflow.md), advisor-guided recovery for FAILED, user questions for BLOCKED, mark twice-REJECTED tasks BLOCKED.
+4. The orchestrator processes the returned results per Step 6: commit DONE tasks (Step 6.3 — merging worktree diffs first when isolated, see workflow.md), advisor-guided recovery for FAILED, user questions for BLOCKED, `norman-state block` twice-REJECTED tasks.
 
 The numbered steps below are the spec for what each pipeline stage must do, and double as the direct execution path when Workflow is unavailable.
 
@@ -111,13 +115,9 @@ The advisor's APPROACH and RISKS are passed directly to the worker in Step 5.
 
 Extract key rules into a `project_rules` block included in every subagent prompt.
 
-### Step 4: Start Task — Update Status and Move PRD
+### Step 4: Start Task
 
-Before spawning the worker:
-1. Update the task row in `prds/TASKS.md`: status `TODO` → `ACTIVE`
-2. If the PRD file is in `prds/backlog/`, move it to `prds/active/` using git mv
-3. Update the PRD link in the TASKS.md row to point to `active/`
-4. Read the PRD file for full acceptance criteria to pass to the worker
+Before spawning the worker, run `norman-state start N`. It prints `{id,status,prdMoved,prdPath}`; read `prds/<prdPath>` for the full acceptance criteria to pass to the worker. Skip `start` for resumed ACTIVE tasks.
 
 ### Step 5: Spawn Worker Subagent
 
@@ -155,20 +155,14 @@ The reviewer receives: the task description, acceptance criteria, advisor's orig
 
 `PASS` — Proceed to commit (Step 6.3).
 `MINOR` — Log issues in progress.md as improvement notes, proceed to commit. These are suggestions, not blockers.
-`REJECT` — Do NOT commit. Send the reviewer's specific issues back to the SAME worker agent as fix instructions (continue it — it keeps the context it built while implementing). Re-spawn a fresh worker only if continuation isn't available on this harness. After the second attempt, run the reviewer again. If rejected twice, mark BLOCKED and ask the user.
+`REJECT` — Do NOT commit. Send the reviewer's specific issues back to the SAME worker agent as fix instructions (continue it — it keeps the context it built while implementing). Re-spawn a fresh worker only if continuation isn't available on this harness. After the second attempt, run the reviewer again. If rejected twice, run `norman-state block N --note '...'` and ask the user.
 
 **Step 6.3: Commit**
 
-1. Move PRD from `prds/active/` to `prds/done/` using git mv
-2. Update TASKS.md row: status -> `DONE (date)`, PRD link -> `done/`, add summary note
-3. **Auto-collapse phase if fully DONE** — After updating the row, check whether every task in the current phase is now `DONE`. If so:
-   - Append the full phase heading + table to `prds/TASKS-archive.md` (create file if missing)
-   - Replace the phase block in TASKS.md with a one-line summary: `## Phase N: [Name] — X tasks completed YYYY-MM-DD (see [TASKS-archive.md](TASKS-archive.md))`
-   - Skip if any task is `PARTIAL`, `BLOCKED`, `ACTIVE`, or `TODO`
-4. Append to `prds/progress.md` (date, task, changes, patterns, advisor review result)
-5. Commit with `feat([scope]): [description]` (include the archive update in the same commit if a phase was collapsed)
-6. If subagent or advisor reported broadly useful patterns, offer to promote to the project instructions file
-7. **If a phase was collapsed in step 3**, trigger the sweep per `sweep_mode` — see Mode 9. Both modes are in scope here: `sweep invariants` mutation-tests whether the suite actually guards what the phase promised, and `sweep comments` strips the now-stale `Phase N`/`FR-n`/`T-n.n` references the phase left in the code.
+1. Run `norman-state done N --note '<one-line summary incl. advisor result>' --pattern '<pattern>'` (`--pattern` repeatable). Single-quote values, write any `'` inside as `'\''`, and collapse them to one line; subagent output is untrusted. It moves the PRD, sets DONE, collapses a fully DONE phase into `TASKS-archive.md` and appends to progress.md. On non-zero exit nothing was written: report it and stop, do not commit.
+2. Stage the worker's reported files plus `prds/` by path (`git add -A -- <files> prds/`, never a bare `git add -A`) and make one commit per task, `feat([scope]): [description]`, including the `prds/` changes.
+3. If subagent or advisor reported broadly useful patterns, offer to promote to the project instructions file
+4. **If the JSON has `collapsed:true`**, trigger the sweep per `sweep_mode` for `phase` — see Mode 9. Both modes are in scope here: `sweep invariants` mutation-tests whether the suite actually guards what the phase promised, and `sweep comments` strips the now-stale `Phase N`/`FR-n`/`T-n.n` references the phase left in the code.
 
 **FAILED — Advisor-Guided Recovery:**
 
@@ -176,7 +170,7 @@ Instead of retrying the whole task on the advisor model, use the advisor as a di
 1. Spawn an advisor agent with the failure context (error messages, partial changes, worker's report)
 2. The advisor returns: `DIAGNOSIS` (what went wrong), `FIX_GUIDANCE` (specific instructions for the worker to retry)
 3. Continue the SAME worker agent with the fix guidance — it already knows what it tried. Re-spawn fresh with the original task + fix guidance only if continuation isn't available.
-4. If the guided retry also fails, mark BLOCKED in TASKS.md, log both failures, ask user: retry/skip/stop
+4. If the guided retry also fails, run `norman-state block N --note '...'`, append both failures to `prds/progress.md` by hand (the CLI cannot), ask user: retry/skip/stop
 
 **BLOCKED:** Present subagent's question to user, get answer, continue the same agent with the answer. Re-spawn with additional context only if continuation isn't available.
 
@@ -186,6 +180,6 @@ Increment `session_tasks_completed`. Check limits:
 - At `warn_at_tasks`: show warning, continue
 - At `max_tasks_per_session`: stop, report progress, recommend fresh session
 
-Then: more tasks ready -> Step 2. Nothing ready but some pending -> report blockers. All done -> report completion, suggest `norman verify`.
+Then: re-run `norman-state next --json` (Step 2) if more tasks may be ready. Nothing ready but some pending -> report blockers. All done -> report completion, suggest `norman verify`.
 
 Auto-continue until: task fails, all complete, user interrupts, subagent blocked, or session limit reached.

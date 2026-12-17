@@ -21,18 +21,9 @@ prds/
 
 **CRITICAL:** Task status lives ONLY in `prds/TASKS.md` (active) and `prds/TASKS-archive.md` (collapsed phases). Norman does NOT maintain a separate task file.
 
-### TASKS.md context budget
+`norman-state` is the only writer of TASKS.md, TASKS-archive.md and PRD folder moves (add-phase, import-prd, start, done, block, prune); never hand-edit or git mv them.
 
-TASKS.md is read every session, so its size is a recurring context cost. Norman auto-collapses fully-DONE phases into a one-line summary and moves their full table to `TASKS-archive.md`. This keeps TASKS.md focused on what's left without losing history. Collapse only triggers when **every** task in a phase is `DONE` — phases with `PARTIAL`, `BLOCKED`, `ACTIVE`, or `TODO` tasks stay fully expanded.
-
-### PRD Lifecycle
-
-Norman manages PRD file moves to match task status:
-- **PRD created** → `prds/research/prd-{name}.md`
-- **PRD imported** → move from `research/` to `backlog/`, extract tasks into TASKS.md
-- **Task starts** → move PRD from `backlog/` to `active/`, update link in TASKS.md
-- **Task completes** → move PRD from `active/` to `done/`, update link in TASKS.md (`norman-state done N --note TEXT [--pattern TEXT]...` does this, collapses a fully DONE phase and appends to progress.md; the PRD moves only when no other open row links it, and archived rows keep their old links)
-- **Task blocked/failed** → PRD stays in `active/`, status updated in TASKS.md
+PRD folders map to stage: `research/` drafted, `backlog/` ready, `active/` in progress, `done/` completed.
 
 ### TASKS.md Format
 

@@ -24,8 +24,8 @@ Start with: "norman verify"
    This is the step that turns a `PASS` verdict into evidence. Step 3 verifiers check that a test exists and is green for each requirement; the mutation sweep checks whether that test would go red if the guarantee were broken. A requirement whose test survives its own invariant being broken is a false `PASS` — downgrade it to `PARTIAL` and carry it into step 7 as a gap. Scope the sweep to the invariants behind requirements that passed, not the whole codebase.
 
 7. **Handle gaps** — Offer the user:
-   - **Create tasks for gaps** — Add fix tasks to `prds/TASKS.md` as a new phase, create PRDs in `prds/backlog/`, continue norman
-   - **Accept as-is** — Log results, update TASKS.md notes
+   - **Create tasks for gaps** — Write the fix PRDs in `prds/backlog/` first, then run `norman-state add-phase` (JSON on stdin, escaped via heredoc or `jq`; each task's `prd` is `backlog/x.md`) to add them as a new phase, and continue norman
+   - **Accept as-is** — Log results to `verification.md` and `progress.md` only; TASKS.md rows are not hand-edited
    - **Re-verify specific items** — Re-check individual requirements after manual fixes
 
 Save verification report to `prds/verification.md` and commit.

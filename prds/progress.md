@@ -85,3 +85,14 @@
 
 - Invariants: 8 mutations in a throwaway worktree; 3 killed, 5 survived. Survivors: M1 check-workflows only fails on the last file (multi-file run not tested); M4 unknown agent accepted unvalidated; M5 DONE without test evidence accepted; M6 twice-rejected work reported DONE; M7 verify never selects adversarial; M8 secure stops interpolating states. M4-M8 survive because nothing executes workflow script logic -- make test only parses them. Awaiting user decision on which are worth a test (a stub-agent harness would cover M4-M8).
 - Comments: norman-continue.js 16-line classification block compressed to 6 lines; stale SKILL.md step references now point at continue.md.
+
+## 2026-12-17 — 3.1 continue.md Steps 0, 1, 2, 4, 6.3, 7 call norman-state; SKILL.md names the CLI and the missing-binary rule, under 7.4 KB (FR-14) — DONE
+
+- continue.md Steps 0,1,2,4,6.3,7 and the FAILED/REJECTED paths call norman-state; SKILL.md names the CLI and the make install rule (7209 B); review MINOR, follow-ups fixed by orchestrator
+
+## 2026-12-17 — 3.2 plan.md, maintenance.md, verify.md, security.md use the CLI; state.md keeps formats only (FR-15) — DONE
+
+- plan/maintenance/verify/security use add-phase, import-prd, prune, upgrade; state.md formats only (4363 -> 3530 B); review MINOR, follow-ups fixed by orchestrator
+- PATTERN: docs - tie a doc table to the code that mirrors it with a test that parses the doc, not a diff against git HEAD
+- Orchestrator follow-ups for 3.1/3.2: Step 6.2 twice-REJECTED path now calls `norman-state block`; note quoting says how to embed a single quote; plan.md Mode 3 says to copy an outside PRD into prds/research/ first; the reference-wiring test moved to tools/ and runs in make test (dead assertions and a fragile diff-against-HEAD check removed); new Go test schema_doc_test.go keeps config.go's schema and the maintenance.md table in step (mutation-checked: changing a default in the doc fails it).
+- Note: continue.md grew 13828 -> 14116 B (CLI calls replaced prose but added the resume/start rules and JSON field names). The saving is in what a session no longer reads (TASKS.md, state.md procedures, workflow scripts); 3.3 measures it.

@@ -15,5 +15,15 @@ for f in references/continue.md references/verify.md references/security.md; do
   grep -q 'scriptPath' "norman/$f" || { echo "FAIL: $f does not mention scriptPath"; fail=1; }
 done
 grep -q 'scriptPath' norman/SKILL.md || { echo "FAIL: SKILL.md does not mention scriptPath"; fail=1; }
+cont=norman/references/continue.md
+for c in 'norman-state config-check' 'norman-state next --json' 'norman-state start' 'norman-state done' 'norman-state block'; do
+  grep -qF "$c" "$cont" || { echo "FAIL: continue.md does not call '$c'"; fail=1; }
+done
+for c in 'git mv' 'Update the task row in `prds/TASKS.md`' 'Append to `prds/progress.md`'; do
+  if grep -qF "$c" "$cont"; then echo "FAIL: continue.md still instructs '$c'"; fail=1; fi
+done
+for c in 'norman-state' 'make install'; do
+  grep -qF "$c" norman/SKILL.md || { echo "FAIL: SKILL.md does not mention '$c'"; fail=1; }
+done
 [ "$fail" -eq 0 ] && echo "ok: workflow docs"
 exit "$fail"

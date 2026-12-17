@@ -11,11 +11,9 @@ Manual trigger for the same phase-collapse logic that runs automatically on task
 
 ### Process
 
-1. Scan `prds/TASKS.md` for phases where every task is `DONE`.
+1. Run `norman-state prune --json` (dry run) to list fully-DONE phases.
 2. List them and ask the user to confirm which to collapse (default: all).
-3. For each confirmed phase:
-   - Append full heading + table to `prds/TASKS-archive.md`
-   - Replace the phase block in TASKS.md with the one-line summary
+3. Run `norman-state prune --apply [--phase N,...]`.
 4. Trigger the sweep per `sweep_mode` (Mode 9), scoped to the collapsed phases — this is the same phase-collapse event as Step 6.3, so it gets the same treatment. Offer once for the whole batch, not per phase.
 5. Commit with `chore: prune completed phases from TASKS.md`.
 
@@ -48,30 +46,16 @@ Reconcile an existing project's `prds/config.md` with the config schema of the c
    - If it doesn't exist: there's nothing to upgrade. Tell the user to run `norman plan` or `norman import` to create one, and exit.
    - If `prds/config.md` is absent but `.norman/config.md` exists: run the Mode 4 Step 0 migration (`.norman/` → `prds/`) first, then continue.
 
-2. **Parse existing keys** — Build a map of `key → value` from the current file. Preserve section grouping and any comments.
-
-3. **Diff against the canonical schema** (below). Classify every difference:
-   - **Missing** — a canonical key not present locally. Propose adding it under its section with the default value and a one-line comment describing its options.
-   - **Invalid value** — key present, but its value is not in the allowed set (e.g. `verify_rigor: strict`). Propose correcting to the nearest valid value or the default; ask.
-   - **Unknown / deprecated** — a local key not in the canonical schema. FLAG it, explain it may be a removed setting or an operator customisation, and ask whether to keep or remove. NEVER auto-remove.
-   - Keys present with valid values → left untouched, reported as "up to date".
-
-4. **Present the diff** — Show a grouped summary: additions (key, default, purpose), invalid values, unknowns. If there are no differences, report "config.md is already current" and exit. Otherwise ask the user:
-   - **A. Apply all proposed changes** (add all missing keys with defaults; leave flagged unknowns in place)
-   - **B. Choose per change** — walk each proposed addition/correction individually
+2. **Dry run** — Run `norman-state upgrade` and show its output: missing keys (with default), invalid values, and unknown keys (flagged, never auto-removed; they may be removed settings or operator customisations). Valid keys are left untouched. If there are no differences, report "config.md is already current" and exit. Otherwise ask the user:
+   - **A. Apply all** — `norman-state upgrade --apply`, adding `--fix-invalid` if the value corrections are accepted; unknowns stay in place
+   - **B. Choose per change** — walk each item; if every addition is accepted, run `--apply` (with `--fix-invalid` if every correction is accepted); otherwise edit `prds/config.md` by hand for the chosen subset. Unknown keys are removed only by hand, and only when the operator explicitly chooses to
    - **C. Cancel** — make no changes
 
-5. **Apply** — Write only the approved changes:
-   - Append each approved missing key under the correct `##` section (create the section if absent), with its default and comment.
-   - Apply approved value corrections in place.
-   - Remove unknown keys ONLY if the operator explicitly chose to.
-   - Leave all other lines, values, comments, and ordering intact.
-
-6. **Commit** — `chore: upgrade norman config.md to current schema`. Summarise what changed (added N keys, corrected M values).
+3. **Commit** — `chore: upgrade norman config.md to current schema`. Summarise what changed (added N keys, corrected M values).
 
 ### Canonical config schema
 
-This table is the source of truth for the diff. **Keep it in sync with the `config.md` template in `state.md`** whenever a new setting is introduced — the upgrade mode is only as complete as this list.
+This table is the source of truth for the diff. **Keep it in sync with the `config.md` template in `state.md` and with `tools/norman-state/config.go`** whenever a new setting is introduced — the upgrade mode is only as complete as this list.
 
 Project-specific keys (`name`, `repo`, `created` under Project; `build`, `test`, `lint` under Commands) are NOT defaulted — they're auto-detected or user-supplied. The upgrade mode reports them as missing if absent but does not invent values; it prompts the operator or re-runs auto-detection.
 

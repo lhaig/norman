@@ -242,5 +242,6 @@ status-codex:
 test:
 	@for m in tools/*/go.mod; do d=$$(dirname "$$m"); echo "[test] $$d"; (cd "$$d" && go test ./...) || exit 1; done
 	@sh tools/check-workflows.test.sh
+	@sh tools/check-references-cli.test.sh
 	@node tools/check-workflows.mjs norman/workflows/*.js
 	@sh tools/check-workflow-docs.test.sh

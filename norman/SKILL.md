@@ -48,7 +48,7 @@ prds/
 - **Support** (`quick_model`) — classifies tasks, gathers context, compresses progress.
 
 **Non-negotiables, every mode:**
-- Task status lives ONLY in `prds/TASKS.md` and `prds/TASKS-archive.md`.
+- Task status lives ONLY in `prds/TASKS.md` and `prds/TASKS-archive.md`. All `prds/` bookkeeping goes through the `norman-state` CLI; never hand-edit them or move PRDs when it is available. If it is not on PATH, tell the user to run `make install` in the norman repo and stop.
 - Workers write a failing test for the acceptance criteria before implementing. A DONE report without test file paths and passing test output is treated as FAILED.
 - Subagents do not inherit the project instructions file. The orchestrator reads it once and injects the rules into every subagent prompt.
 - Classification is advisory. A bad or missing classification falls back to the default agent and continues; it never ends a task.
@@ -79,7 +79,7 @@ If `config.md` names a model the current harness does not offer, use the tier ma
 |---------|--------|
 | `norman` / `continue norman` | Execute next task(s) |
 | `norman prd` / `plan` / `import [path]` | Requirements, planning, task extraction |
-| `norman status` | Progress summary from TASKS.md |
+| `norman status` | Progress summary (`norman-state status`) |
 | `norman task [N]` / `skip [N]` / `add [desc]` / `pause` | Task control |
 | `norman verify` / `prune` / `sweep` / `upgrade` / `reset` | Validation and maintenance |
 | `norman secure` | In-depth security review: PRD security requirements verified with three lenses and mutation, plus a threat-led review with confirmed findings |

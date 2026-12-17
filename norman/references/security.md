@@ -52,7 +52,7 @@ This mode is expensive: several hundred agents on the advisor model, and several
 
    Commit it.
 
-7. **Handle gaps.** Same choices as Mode 5 step 7. Fix tasks go into `prds/TASKS.md` as a new phase, most severe first. Each HIGH task gets its reproduction from the confirming skeptic as the acceptance criterion, so the worker's failing test reproduces the finding before the fix.
+7. **Handle gaps.** Same choices as Mode 5 step 7. Write the fix PRD in `prds/backlog/` first, then run `norman-state add-phase` (JSON on stdin, escaped via heredoc or `jq`) to add the fix tasks as a new phase, most severe first. Each HIGH task gets its reproduction from the confirming skeptic as the acceptance criterion (in the task text or `notes`), so the worker's failing test reproduces the finding before the fix.
 
 8. **Record patterns.** Append to `progress.md` the classes of problem found (not the individual findings), so the next feature in that class is built right.
 
