@@ -6,3 +6,25 @@
 - Decisions: workflows invoked by scriptPath (spike 1.1 checks run-by-name); make install builds the CLI into ~/.local/bin, no prose fallback; CLI v1 covers core loop, status, import helpers and maintenance.
 - Deferred: Homebrew distribution (see PRD Future work).
 - Baseline to beat (3.3): a continue session on Claude Code reads SKILL.md 6.9 KB + continue.md 13.7 KB + workflow.md 33.6 KB + state.md 4.1 KB before the first spawn.
+
+## 2026-12-17 — 1.1 (spike) Workflow tool loading — DONE
+
+- Run-by-name (`Workflow name: X`) does not see `~/.claude/workflows/`: a probe there failed with "Available: deep-research" (built-ins only). Project-level `.claude/workflows/` untested; this repo gitignores `**/.claude/` anyway. Probe file and folder removed.
+- `scriptPath` to a file outside the project works (2.1 ran from a scratchpad copy of the continue script).
+- `args` passed as a JSON object arrives as `object`. Keep the string normalisation for other harnesses.
+- `log()` lines come back in the result's `logs` array, not in `journal.jsonl`.
+- 1.5 dropped as a result.
+- PATTERN: workflow - the haiku classifier implemented task 2.1 itself during the Classify stage (it wrote the whole module) before the advisor and worker ran. The classify prompt does not forbid edits. Follow-up: tell the classifier it must not create or edit files, or skip classification when the specialist is obvious (workflow.md already suggests this).
+
+## 2026-12-17 — 2.1 norman-state parse/write layer — DONE
+
+- Files: tools/norman-state/{main,lines,tasks,config,atomicfile}.go plus tests and testdata/ (real prds/TASKS.md and config.md copies, fixtures); maintenance.md gains the `security_max_reqs_per_prd` row (was in state.md, missing from the canonical table); .gitignore gains .deslop/ and the built binary.
+- Tests: go test -race -cover 94.4%, go vet clean, gosec 0 issues (re-run by orchestrator).
+- Advisor plan review: REVISE (the classifier's first draft broke round trip on config comment spacing); worker reworked to a lossless line-based model.
+- Code review: MINOR. Improvement notes for later tasks:
+  - Collapsed heading regex accepts only "tasks completed"; accept "task" for one-task phases (relevant to 2.4).
+  - ParseConfig fails on any prose/bullet line in config.md; later commands must report that clearly or keep such lines verbatim (relevant to 2.6). A tab before `#` is not treated as a comment start.
+  - WriteFileAtomic has no locking; read-modify-write commands should check the file is unchanged since it was read.
+- PATTERN: go - Lossless line-based parsing: keep the raw text of every line, re-render only modified rows or entries; gives byte-identical round trip and single-line diffs by design.
+- PATTERN: go - Atomic write via temp file in the same dir, with a package-level rename var for failure injection.
+- PATTERN: go - Built Go binaries in new tool modules need a .gitignore entry.

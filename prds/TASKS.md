@@ -4,28 +4,28 @@
 
 | # | Task | PRD | Status | Notes |
 |---|------|-----|--------|-------|
-| 1.1 | (spike) Check how the Workflow tool loads saved scripts: run-by-name from ~/.claude/workflows/, scriptPath outside the project, args as object vs string; record in progress.md | [prd-lean-context.md](backlog/prd-lean-context.md) | TODO | |
-| 1.2 | Move the continue pipeline script into norman/workflows/norman-continue.js unchanged; add a parse check to make test (FR-1, FR-2) | [prd-lean-context.md](backlog/prd-lean-context.md) | TODO | needs: 1.1 |
-| 1.3 | Move the verify (both rigor modes) and secure scripts into norman-verify.js and norman-secure.js (FR-1) | [prd-lean-context.md](backlog/prd-lean-context.md) | TODO | needs: 1.2 |
-| 1.4 | Cut workflow.md to the args contract, result shapes and after-return steps; point continue.md, verify.md, security.md and the SKILL.md harness table at scriptPath (FR-3, FR-4) | [prd-lean-context.md](backlog/prd-lean-context.md) | TODO | needs: 1.3 |
-| 1.5 | If the 1.1 spike shows run-by-name works, link the scripts into ~/.claude/workflows/ in make install/uninstall/status; otherwise drop this task | [prd-lean-context.md](backlog/prd-lean-context.md) | TODO | needs: 1.1, 1.4 |
+| 1.1 | (spike) Check how the Workflow tool loads saved scripts: run-by-name from ~/.claude/workflows/, scriptPath outside the project, args as object vs string; record in progress.md | [prd-lean-context.md](active/prd-lean-context.md) | DONE (2026-12-17) | Run-by-name ignores ~/.claude/workflows; scriptPath outside the project works; object args arrive as object |
+| 1.2 | Move the continue pipeline script into norman/workflows/norman-continue.js unchanged; add a parse check to make test (FR-1, FR-2) | [prd-lean-context.md](active/prd-lean-context.md) | TODO | needs: 1.1 |
+| 1.3 | Move the verify (both rigor modes) and secure scripts into norman-verify.js and norman-secure.js (FR-1) | [prd-lean-context.md](active/prd-lean-context.md) | TODO | needs: 1.2 |
+| 1.4 | Cut workflow.md to the args contract, result shapes and after-return steps; point continue.md, verify.md, security.md and the SKILL.md harness table at scriptPath (FR-3, FR-4) | [prd-lean-context.md](active/prd-lean-context.md) | TODO | needs: 1.3 |
+| 1.5 | If the 1.1 spike shows run-by-name works, link the scripts into ~/.claude/workflows/ in make install/uninstall/status; otherwise drop this task | [prd-lean-context.md](active/prd-lean-context.md) | DONE (2026-12-17) | Dropped per 1.1: run-by-name does not load user-level scripts |
 
 ## Phase 2: norman-state CLI
 
 | # | Task | PRD | Status | Notes |
 |---|------|-----|--------|-------|
-| 2.1 | Parse and write TASKS.md, TASKS-archive.md and config.md with byte-for-byte round trip and canonical defaults (FR-5) | [prd-lean-context.md](backlog/prd-lean-context.md) | TODO | |
-| 2.2 | status and next with --json, needs: dependencies resolved through the archive (FR-6) | [prd-lean-context.md](backlog/prd-lean-context.md) | TODO | needs: 2.1 |
-| 2.3 | start N (ACTIVE, git mv backlog -> active, links) and block N --note (FR-7, FR-8, FR-12) | [prd-lean-context.md](backlog/prd-lean-context.md) | TODO | needs: 2.1 |
-| 2.4 | done N: row update, PRD to done/, phase collapse into the archive, progress.md append, collapsed flag in JSON output (FR-9, FR-12) | [prd-lean-context.md](backlog/prd-lean-context.md) | TODO | needs: 2.3 |
-| 2.5 | add-phase (JSON on stdin) and import-prd (git mv research -> backlog) (FR-10) | [prd-lean-context.md](backlog/prd-lean-context.md) | TODO | needs: 2.1 |
-| 2.6 | config-check, upgrade [--apply] and prune (FR-11) | [prd-lean-context.md](backlog/prd-lean-context.md) | TODO | needs: 2.1 |
-| 2.7 | Makefile: build into ~/.local/bin on install and install-codex, remove on uninstall, report in status, make test runs every Go module (FR-13) | [prd-lean-context.md](backlog/prd-lean-context.md) | TODO | needs: 2.2, 2.3, 2.4, 2.5, 2.6 |
+| 2.1 | Parse and write TASKS.md, TASKS-archive.md and config.md with byte-for-byte round trip and canonical defaults (FR-5) | [prd-lean-context.md](active/prd-lean-context.md) | DONE (2026-12-17) | Lossless line-based model, FindTask, config Validate, WriteFileAtomic; review MINOR |
+| 2.2 | status and next with --json, needs: dependencies resolved through the archive (FR-6) | [prd-lean-context.md](active/prd-lean-context.md) | TODO | needs: 2.1 |
+| 2.3 | start N (ACTIVE, git mv backlog -> active, links) and block N --note (FR-7, FR-8, FR-12) | [prd-lean-context.md](active/prd-lean-context.md) | TODO | needs: 2.1 |
+| 2.4 | done N: row update, PRD to done/, phase collapse into the archive, progress.md append, collapsed flag in JSON output (FR-9, FR-12) | [prd-lean-context.md](active/prd-lean-context.md) | TODO | needs: 2.3 |
+| 2.5 | add-phase (JSON on stdin) and import-prd (git mv research -> backlog) (FR-10) | [prd-lean-context.md](active/prd-lean-context.md) | TODO | needs: 2.1 |
+| 2.6 | config-check, upgrade [--apply] and prune (FR-11) | [prd-lean-context.md](active/prd-lean-context.md) | TODO | needs: 2.1 |
+| 2.7 | Makefile: build into ~/.local/bin on install and install-codex, remove on uninstall, report in status, make test runs every Go module (FR-13) | [prd-lean-context.md](active/prd-lean-context.md) | TODO | needs: 2.2, 2.3, 2.4, 2.5, 2.6 |
 
 ## Phase 3: Use the CLI in the references
 
 | # | Task | PRD | Status | Notes |
 |---|------|-----|--------|-------|
-| 3.1 | continue.md Steps 0, 1, 2, 4, 6.3, 7 call norman-state; SKILL.md names the CLI and the missing-binary rule, under 7.4 KB (FR-14) | [prd-lean-context.md](backlog/prd-lean-context.md) | TODO | needs: 1.4, 2.7 |
-| 3.2 | plan.md, maintenance.md, verify.md, security.md use the CLI; state.md keeps formats only (FR-15) | [prd-lean-context.md](backlog/prd-lean-context.md) | TODO | needs: 3.1 |
-| 3.3 | End-to-end check on a fixture prds/ in a scratch repo, measure bytes read before/after, update README | [prd-lean-context.md](backlog/prd-lean-context.md) | TODO | needs: 3.2 |
+| 3.1 | continue.md Steps 0, 1, 2, 4, 6.3, 7 call norman-state; SKILL.md names the CLI and the missing-binary rule, under 7.4 KB (FR-14) | [prd-lean-context.md](active/prd-lean-context.md) | TODO | needs: 1.4, 2.7 |
+| 3.2 | plan.md, maintenance.md, verify.md, security.md use the CLI; state.md keeps formats only (FR-15) | [prd-lean-context.md](active/prd-lean-context.md) | TODO | needs: 3.1 |
+| 3.3 | End-to-end check on a fixture prds/ in a scratch repo, measure bytes read before/after, update README | [prd-lean-context.md](active/prd-lean-context.md) | TODO | needs: 3.2 |

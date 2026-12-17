@@ -86,5 +86,6 @@ Project-specific keys (`name`, `repo`, `created` under Project; `build`, `test`,
 | Model Strategy | `quick_model` | `haiku` | any valid model |
 | Model Strategy | `progress_compress_after` | `10` | positive integer |
 | Model Strategy | `verify_rigor` | `single` | `single` \| `adversarial` |
+| Model Strategy | `security_max_reqs_per_prd` | `8` | positive integer |
 | Cleanup | `sweep_mode` | `offer` | `off` \| `offer` \| `auto` |
 

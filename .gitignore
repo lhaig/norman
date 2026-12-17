@@ -2,3 +2,9 @@
 
 # Per-skill machine-local Claude settings created when a skill dir is used as cwd
 **/.claude/
+
+# deslop reports and cache
+.deslop/
+
+# Built tool binaries
+/tools/norman-state/norman-state
