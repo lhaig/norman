@@ -37,10 +37,14 @@ func init() {
 //	  total      int     sum of counts
 //	counts  object  the same keys, summed over all phases
 //	total   int     sum of all counts
+//	warnings  array of string, present only when non-empty
 type statusReport struct {
 	Phases []phaseStatus  `json:"phases"`
 	Counts map[string]int `json:"counts"`
 	Total  int            `json:"total"`
+	// Warnings lists problems that do not stop the command, such as task rows
+	// outside any phase. Omitted when empty.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 type phaseStatus struct {
@@ -79,6 +83,9 @@ func computeStatus(tasks *TaskFile) statusReport {
 		r.Total += ps.Total
 		r.Phases = append(r.Phases, ps)
 	}
+	if w := tasks.UnphasedWarning(); w != "" {
+		r.Warnings = []string{w}
+	}
 	return r
 }
 
@@ -101,5 +108,8 @@ func (r statusReport) text() string {
 		fmt.Fprintf(&b, "Phase %d: %s  %d/%d done  %s\n", p.Number, name, p.Counts["DONE"], p.Total, countsText(p.Counts))
 	}
 	fmt.Fprintf(&b, "Total: %d/%d done  %s\n", r.Counts["DONE"], r.Total, countsText(r.Counts))
+	for _, w := range r.Warnings {
+		fmt.Fprintf(&b, "Warning: %s\n", w)
+	}
 	return b.String()
 }

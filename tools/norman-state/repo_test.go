@@ -110,7 +110,7 @@ func TestLoadState(t *testing.T) {
 	}{
 		{"missing archive", "", false, false},
 		{"archive present", "# Tasks Archive\n", true, false},
-		{"malformed archive", "## Phase 1: X\n\n| 1.1 | only | three |\n", false, true},
+		{"malformed archive", "## Phase 1: X\n\n| # | Task | Notes | Status |\n|---|---|---|---|\n| 1.1 | a | b | c | d |\n", false, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

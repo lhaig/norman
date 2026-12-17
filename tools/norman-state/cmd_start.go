@@ -97,7 +97,7 @@ func doStart(o *stateOpts) (stateResult, error) {
 	}
 
 	row.SetStatus("ACTIVE")
-	row.SetNotes(startNotes(row.Notes, o.date))
+	row.MarkStarted(o.date)
 	if oldRel != "" {
 		for _, r := range s.file.RowsLinking(oldRel) {
 			r.SetPRD(r.PRDText, newRel)

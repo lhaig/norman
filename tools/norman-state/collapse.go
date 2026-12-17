@@ -47,7 +47,7 @@ func PhaseDate(p *Phase, fallback string) string {
 }
 
 // phaseRange returns the line range [start, end) of the uncollapsed phase n:
-// from its "## Phase" heading to the line before the next "## " heading (or
+// from its "## Phase" heading to the line before the next "# " or "## " heading (or
 // the end of the file), minus trailing blank lines.
 func (f *TaskFile) phaseRange(n int) (start, end int, ok bool) {
 	start = -1
@@ -59,7 +59,7 @@ func (f *TaskFile) phaseRange(n int) (start, end int, ok bool) {
 			}
 			continue
 		}
-		if strings.HasPrefix(t, "## ") {
+		if !l.fenced && (strings.HasPrefix(t, "## ") || strings.HasPrefix(t, "# ")) {
 			end = i
 			break
 		}

@@ -5,6 +5,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -34,18 +35,60 @@ var statusNames = map[StatusKind]string{
 
 func (k StatusKind) String() string { return statusNames[k] }
 
+// idPattern matches a task id inside a needs list: "1.4", "P.6", "B.47" or
+// "NAP-03a". Plain words are not ids, so prose after "needs:" is not read as
+// one.
+const idPattern = `(?:[A-Za-z]+[.-][0-9]+[a-z]?(?:\.[0-9]+)*|[0-9]+\.[0-9]+)`
+
 var (
 	phaseHeadingRe     = regexp.MustCompile(`^## Phase ([0-9]+): (.+)$`)
-	collapsedHeadingRe = regexp.MustCompile(`^(.+?) — ([0-9]+) tasks? completed ([0-9]{4}-[0-9]{2}-[0-9]{2}) \(see \[TASKS-archive\.md\]\(TASKS-archive\.md\)\)$`)
+	collapsedHeadingRe = regexp.MustCompile(`^(.+?) — ([0-9]+) tasks? completed ([0-9]{4}-[0-9]{2}-[0-9]{2})(?:[^0-9].*)?$`)
 	separatorCellRe    = regexp.MustCompile(`^:?-+:?$`)
 	prdLinkRe          = regexp.MustCompile(`^\[([^\]]*)\]\(([^)]*)\)$`)
 	statusDateRe       = regexp.MustCompile(`\(([0-9]{4}-[0-9]{2}-[0-9]{2})\)`)
-	needsRe            = regexp.MustCompile(`needs:\s*[0-9]+\.[0-9]+(?:\s*,\s*[0-9]+\.[0-9]+)*`)
-	taskIDRe           = regexp.MustCompile(`[0-9]+\.[0-9]+`)
+	needsRe            = regexp.MustCompile(`needs:\s*` + idPattern + `(?:\s*,\s*` + idPattern + `)*`)
+	taskIDRe           = regexp.MustCompile(idPattern)
 )
+
+// layout maps the columns of one task table, found from its header row.
+// An index is -1 when the table has no such column.
+type layout struct {
+	id, task, prd, needs, status, notes int
+	width                               int // number of header columns
+}
+
+// newLayout builds a layout from header cells, matching names case
+// insensitively. ok is false unless the table has id, task and status
+// columns, so any other table is not a task table.
+func newLayout(header []string) (l *layout, ok bool) {
+	l = &layout{id: -1, task: -1, prd: -1, needs: -1, status: -1, notes: -1, width: len(header)}
+	set := func(p *int, i int) {
+		if *p < 0 {
+			*p = i
+		}
+	}
+	for i, h := range header {
+		switch strings.ToLower(strings.TrimSpace(h)) {
+		case "#", "id":
+			set(&l.id, i)
+		case "task":
+			set(&l.task, i)
+		case "prd":
+			set(&l.prd, i)
+		case "needs":
+			set(&l.needs, i)
+		case "status", "state":
+			set(&l.status, i)
+		case "notes":
+			set(&l.notes, i)
+		}
+	}
+	return l, l.id >= 0 && l.task >= 0 && l.status >= 0
+}
 
 // Row is one task row of a phase table. Task and Notes are unescaped ("\|"
 // becomes "|"). Status is the verbatim cell, for example "DONE (2026-03-29)".
+// PRD is empty when the table has no PRD column.
 type Row struct {
 	ID         string
 	Phase      int // number of the phase the row sits in
@@ -57,38 +100,72 @@ type Row struct {
 	Kind       StatusKind
 	StatusDate string // YYYY-MM-DD from "DONE (date)", else empty
 	Notes      string
-	Needs      []string // task ids from "needs: 1.1, 1.4" in Notes
+	Needs      []string // task ids from the Needs column and "needs: 1.1, 1.4" in Notes
 
-	cells [5]string // raw (still escaped) trimmed cells
-	raw   string    // line text as it will be written
+	lay   *layout
+	cells []string // raw (still escaped) trimmed cells, one per header column
+	raw   string   // line text as it will be written
+}
+
+func (r *Row) cell(i int) string {
+	if i < 0 || i >= len(r.cells) {
+		return ""
+	}
+	return r.cells[i]
+}
+
+func (r *Row) setCell(i int, v string) {
+	if i >= 0 && i < len(r.cells) {
+		r.cells[i] = v
+	}
 }
 
 // SetStatus replaces the Status cell and rewrites this row's line. Only this
-// line changes in the output; the row is re-rendered in the canonical
-// "| a | b | c | d | e |" spacing.
+// line changes in the output; the row is re-rendered in its table's column
+// order with "| a | b |" spacing.
 func (r *Row) SetStatus(status string) {
-	r.cells[3] = escapeCell(status)
+	r.setCell(r.lay.status, escapeCell(status))
 	r.refresh()
 }
 
-// SetNotes replaces the Notes cell and rewrites this row's line.
+// SetNotes replaces the Notes cell and rewrites this row's line. It does
+// nothing when the table has no Notes column.
 func (r *Row) SetNotes(notes string) {
-	r.cells[4] = escapeCell(notes)
+	if r.lay.notes < 0 {
+		return
+	}
+	r.setCell(r.lay.notes, escapeCell(notes))
+	r.refresh()
+}
+
+// MarkStarted prepends "Started date; " to the raw Notes cell, replacing an
+// earlier leading "Started" segment. The rest of the cell is kept byte for
+// byte, so folded pipes are not re-escaped. It does nothing when the table
+// has no Notes column.
+func (r *Row) MarkStarted(date string) {
+	if r.lay.notes < 0 {
+		return
+	}
+	r.setCell(r.lay.notes, startNotes(r.cell(r.lay.notes), date))
 	r.refresh()
 }
 
 func (r *Row) refresh() {
-	r.raw = "| " + strings.Join(r.cells[:], " | ") + " |"
+	for len(r.cells) < r.lay.width {
+		r.cells = append(r.cells, "")
+	}
+	r.raw = "| " + strings.Join(r.cells, " | ") + " |"
 	r.derive()
 }
 
 // derive fills the parsed fields from cells.
 func (r *Row) derive() {
-	r.ID = unescapeCell(r.cells[0])
-	r.Task = unescapeCell(r.cells[1])
-	r.PRD = unescapeCell(r.cells[2])
-	r.Status = unescapeCell(r.cells[3])
-	r.Notes = unescapeCell(r.cells[4])
+	l := r.lay
+	r.ID = unescapeCell(r.cell(l.id))
+	r.Task = unescapeCell(r.cell(l.task))
+	r.PRD = unescapeCell(r.cell(l.prd))
+	r.Status = unescapeCell(r.cell(l.status))
+	r.Notes = unescapeCell(r.cell(l.notes))
 	r.PRDText, r.PRDPath = "", ""
 	if m := prdLinkRe.FindStringSubmatch(r.PRD); m != nil {
 		r.PRDText, r.PRDPath = m[1], m[2]
@@ -99,8 +176,24 @@ func (r *Row) derive() {
 		r.StatusDate = m[1]
 	}
 	r.Needs = nil
+	add := func(id string) {
+		if !slices.Contains(r.Needs, id) {
+			r.Needs = append(r.Needs, id)
+		}
+	}
+	for _, f := range strings.FieldsFunc(unescapeCell(r.cell(l.needs)), func(c rune) bool {
+		return c == ',' || c == ' ' || c == '\t'
+	}) {
+		// Only real task ids count; "none", "n/a" or "TBD" would otherwise
+		// leave the task waiting forever.
+		if taskIDRe.FindString(f) == f {
+			add(f)
+		}
+	}
 	if m := needsRe.FindString(r.Notes); m != "" {
-		r.Needs = taskIDRe.FindAllString(m, -1)
+		for _, id := range taskIDRe.FindAllString(strings.TrimPrefix(m, "needs:"), -1) {
+			add(id)
+		}
 	}
 }
 
@@ -126,8 +219,9 @@ type Phase struct {
 }
 
 type taskLine struct {
-	text string
-	row  *Row // non-nil for task rows; the row's raw text wins over text
+	text   string
+	row    *Row // non-nil for task rows; the row's raw text wins over text
+	fenced bool // inside a ``` or ~~~ code block: never a heading or a row
 }
 
 // TaskFile is a parsed prds/TASKS.md or prds/TASKS-archive.md. Both files use
@@ -138,25 +232,108 @@ type TaskFile struct {
 
 	lines        []taskLine
 	finalNewline bool
+
+	// Task rows that sit outside any "## Phase N:" heading. They are kept
+	// verbatim, are not part of Phases, and no command rewrites them.
+	unphasedLines []int // 1-based line numbers
+	unphasedIDs   map[string]bool
+}
+
+// UnphasedLines returns the 1-based line numbers of task rows that are not
+// under a "## Phase N:" heading.
+func (f *TaskFile) UnphasedLines() []int { return f.unphasedLines }
+
+// IsUnphased reports whether id names a task row outside any phase.
+func (f *TaskFile) IsUnphased(id string) bool { return f.unphasedIDs[id] }
+
+// UnphasedWarning returns a warning for task rows outside any phase, or ""
+// when there are none.
+func (f *TaskFile) UnphasedWarning() string {
+	if len(f.unphasedLines) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d task row(s) are outside a '## Phase N:' heading and are ignored (lines %s); run norman-state migrate",
+		len(f.unphasedLines), lineRanges(f.unphasedLines))
+}
+
+// lineRanges renders ascending line numbers as "21-24, 30".
+func lineRanges(lines []int) string {
+	var parts []string
+	for i := 0; i < len(lines); {
+		j := i
+		for j+1 < len(lines) && lines[j+1] == lines[j]+1 {
+			j++
+		}
+		if j > i {
+			parts = append(parts, fmt.Sprintf("%d-%d", lines[i], lines[j]))
+		} else {
+			parts = append(parts, strconv.Itoa(lines[i]))
+		}
+		i = j + 1
+	}
+	return strings.Join(parts, ", ")
 }
 
 // ParseTasks parses the contents of prds/TASKS.md or prds/TASKS-archive.md.
-// Table rows without exactly five cells are an error, so a malformed file is
-// rejected before anything can be written back.
+//
+// A table is a run of "|" lines whose first line is the header. Columns are
+// found by header name (see newLayout); a table without id, task and status
+// columns is kept verbatim and ignored. A task row under a "## Phase N:"
+// heading with more cells than header columns is accepted when Notes is the
+// last column (the extra cells are folded into Notes); otherwise it is an
+// error naming the line. Fewer cells leave the trailing cells empty. Task
+// rows outside a phase are recorded for a warning and never edited.
 func ParseTasks(data []byte) (*TaskFile, error) {
-	f := &TaskFile{}
+	f := &TaskFile{unphasedIDs: map[string]bool{}}
 	srcLines, final := splitLines(data)
 	f.finalNewline = final
-	var cur *Phase
+	var (
+		cur     *Phase
+		inTable bool
+		lay     *layout // non-nil inside a task table
+		fullNm  = map[*Phase]string{}
+		fence   bool
+	)
 	for i, text := range srcLines {
 		line := strings.TrimSpace(text)
 		tl := taskLine{text: text}
-		if m := phaseHeadingRe.FindStringSubmatch(line); m != nil {
+		if strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~") {
+			fence = !fence
+			tl.fenced = true
+		} else if fence {
+			tl.fenced = true
+		}
+		switch {
+		case tl.fenced:
+			inTable, lay = false, nil
+		case strings.HasPrefix(line, "|"):
+			cells, starts, end := splitRowPos(line)
+			switch {
+			case !inTable:
+				inTable = true
+				lay = nil
+				if l, ok := newLayout(cells); ok {
+					lay = l
+				}
+			case lay == nil || isSeparator(cells) || isHeaderLike(cells, lay):
+			default:
+				row, err := f.taskRow(i+1, text, line, cells, starts, end, lay, cur)
+				if err != nil {
+					return nil, err
+				}
+				if row != nil {
+					tl.row = row
+					cur.Rows = append(cur.Rows, row)
+				}
+			}
+		case phaseHeadingRe.MatchString(line):
+			m := phaseHeadingRe.FindStringSubmatch(line)
 			n, err := strconv.Atoi(m[1])
 			if err != nil {
 				return nil, fmt.Errorf("tasks file line %d: bad phase number: %w", i+1, err)
 			}
 			cur = &Phase{Number: n, Name: m[2]}
+			fullNm[cur] = m[2]
 			if c := collapsedHeadingRe.FindStringSubmatch(m[2]); c != nil {
 				cur.Name = c[1]
 				cur.Collapsed = true
@@ -164,22 +341,67 @@ func ParseTasks(data []byte) (*TaskFile, error) {
 				cur.CollapsedDate = c[3]
 			}
 			f.Phases = append(f.Phases, cur)
-		} else if cur != nil && strings.HasPrefix(line, "|") {
-			cells := splitRow(line)
-			if !isTableMarkup(cells) {
-				if len(cells) != 5 {
-					return nil, fmt.Errorf("tasks file line %d: expected 5 table cells, got %d", i+1, len(cells))
-				}
-				r := &Row{Phase: cur.Number, raw: text}
-				copy(r.cells[:], cells)
-				r.derive()
-				cur.Rows = append(cur.Rows, r)
-				tl.row = r
-			}
+			inTable, lay = false, nil
+		case strings.HasPrefix(line, "# ") || strings.HasPrefix(line, "## "):
+			cur = nil
+			inTable, lay = false, nil
+		default:
+			inTable, lay = false, nil
 		}
 		f.lines = append(f.lines, tl)
 	}
+	// A heading that says "completed" but still has rows under it (an
+	// archive) is an ordinary phase.
+	for _, p := range f.Phases {
+		if p.Collapsed && len(p.Rows) > 0 {
+			p.Collapsed, p.CollapsedCount, p.CollapsedDate = false, 0, ""
+			p.Name = fullNm[p]
+		}
+	}
 	return f, nil
+}
+
+// isHeaderLike reports whether cells repeat the header (every cell names the
+// column it would sit in), which makes the line markup, not a task.
+func isHeaderLike(cells []string, l *layout) bool {
+	nl, ok := newLayout(cells)
+	return ok && *nl == *l
+}
+
+func isSeparator(cells []string) bool {
+	for _, c := range cells {
+		if !separatorCellRe.MatchString(c) {
+			return false
+		}
+	}
+	return len(cells) > 0
+}
+
+// taskRow builds the row for one table line. It returns nil for a row outside
+// a phase (recorded in f.unphased*). lineNo is 1-based; line is trimmed.
+func (f *TaskFile) taskRow(lineNo int, text, line string, cells []string, starts []int, end int, lay *layout, cur *Phase) (*Row, error) {
+	if len(cells) > lay.width {
+		if lay.notes == lay.width-1 {
+			raw := strings.TrimSpace(line[starts[lay.notes]:end])
+			cells = append(cells[:lay.notes:lay.notes], raw)
+		} else if cur != nil {
+			return nil, fmt.Errorf("tasks file line %d: expected at most %d table cells, got %d (Notes is not the last column, so extra cells cannot be folded into it)", lineNo, lay.width, len(cells))
+		}
+	}
+	if cur == nil {
+		f.unphasedLines = append(f.unphasedLines, lineNo)
+		if lay.id < len(cells) {
+			f.unphasedIDs[unescapeCell(cells[lay.id])] = true
+		}
+		return nil, nil
+	}
+	r := &Row{Phase: cur.Number, lay: lay, raw: text}
+	r.cells = slices.Clone(cells)
+	for len(r.cells) < lay.width {
+		r.cells = append(r.cells, "")
+	}
+	r.derive()
+	return r, nil
 }
 
 // Bytes renders the file. Unchanged lines are emitted exactly as read.
@@ -195,7 +417,8 @@ func (f *TaskFile) Bytes() []byte {
 	return joinLines(out, f.finalNewline)
 }
 
-// Row returns the row with the given id in this file.
+// Row returns the phased row with the given id in this file. Rows outside any
+// phase are never returned; see IsUnphased.
 func (f *TaskFile) Row(id string) *Row {
 	for _, p := range f.Phases {
 		for _, r := range p.Rows {
@@ -221,40 +444,33 @@ func FindTask(id string, files ...*TaskFile) (*Row, int, bool) {
 	return nil, -1, false
 }
 
-// isTableMarkup reports whether cells are the header or separator row of a
-// phase table.
-func isTableMarkup(cells []string) bool {
-	if len(cells) > 0 && cells[0] == "#" {
-		return true
+// splitRowPos splits a trimmed markdown table row into trimmed cells. A "\|"
+// inside a cell is kept as-is (still escaped) and does not end the cell.
+// starts[i] is the offset in line where cell i begins (before its leading
+// space) and end is the offset of the closing "|", or len(line) when the row
+// has none.
+func splitRowPos(line string) (cells []string, starts []int, end int) {
+	body := strings.TrimPrefix(line, "|")
+	off := len(line) - len(body)
+	end = len(line)
+	if strings.HasSuffix(body, "|") && !strings.HasSuffix(body, `\|`) {
+		body = body[:len(body)-1]
+		end--
 	}
-	for _, c := range cells {
-		if !separatorCellRe.MatchString(c) {
-			return false
-		}
-	}
-	return len(cells) > 0
-}
-
-// splitRow splits a markdown table row into trimmed cells. A "\|" inside a
-// cell is kept as-is (still escaped) and does not end the cell.
-func splitRow(line string) []string {
-	line = strings.TrimSpace(line)
-	line = strings.TrimPrefix(line, "|")
-	if strings.HasSuffix(line, "|") && !strings.HasSuffix(line, `\|`) {
-		line = line[:len(line)-1]
-	}
-	var cells []string
 	start := 0
-	for i := 0; i < len(line); i++ {
+	for i := 0; i < len(body); i++ {
 		switch {
-		case line[i] == '\\' && i+1 < len(line) && line[i+1] == '|':
+		case body[i] == '\\' && i+1 < len(body) && body[i+1] == '|':
 			i++
-		case line[i] == '|':
-			cells = append(cells, strings.TrimSpace(line[start:i]))
+		case body[i] == '|':
+			cells = append(cells, strings.TrimSpace(body[start:i]))
+			starts = append(starts, off+start)
 			start = i + 1
 		}
 	}
-	return append(cells, strings.TrimSpace(line[start:]))
+	cells = append(cells, strings.TrimSpace(body[start:]))
+	starts = append(starts, off+start)
+	return cells, starts, end
 }
 
 func escapeCell(s string) string   { return strings.ReplaceAll(unescapeCell(s), "|", `\|`) }
@@ -263,7 +479,10 @@ func unescapeCell(s string) string { return strings.ReplaceAll(s, `\|`, "|") }
 // SetPRD rewrites the PRD cell as a markdown link and rewrites this row's
 // line.
 func (r *Row) SetPRD(text, path string) {
-	r.cells[2] = escapeCell("[" + text + "](" + path + ")")
+	if r.lay.prd < 0 {
+		return
+	}
+	r.setCell(r.lay.prd, escapeCell("["+text+"]("+path+")"))
 	r.refresh()
 }
 

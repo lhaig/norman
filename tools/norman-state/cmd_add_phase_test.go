@@ -239,7 +239,7 @@ func TestAddPhaseRejectsOversizedInput(t *testing.T) {
 func TestAddPhaseRefusesBadParse(t *testing.T) {
 	dir := newPrdsRepo(t)
 	writeTestFile(t, filepath.Join(dir, "prds", "TASKS.md"), "# Tasks\n")
-	bad := "## Phase 7: Z\n\n| 7.1 | only | three |\n"
+	bad := "## Phase 7: Z\n\n| # | Task | Notes | Status |\n|---|---|---|---|\n| 7.1 | a | b | c | d |\n"
 	writeTestFile(t, filepath.Join(dir, "prds", "TASKS-archive.md"), bad)
 	if code, _, _ := runAddPhaseCLI(dir, `{"name":"P","tasks":[{"task":"a"}]}`); code == 0 {
 		t.Fatal("a broken archive must fail the command")

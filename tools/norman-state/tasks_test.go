@@ -146,7 +146,7 @@ func TestSetNotesEscapesPipes(t *testing.T) {
 }
 
 func TestParseTasksRejectsBadRow(t *testing.T) {
-	in := "## Phase 1: A\n\n| # | Task | PRD | Status | Notes |\n|---|---|---|---|---|\n| 1.1 | only | three |\n"
+	in := "## Phase 1: A\n\n| # | Task | Notes | Status |\n|---|---|---|---|\n| 1.1 | a | b | c | d |\n"
 	if _, err := ParseTasks([]byte(in)); err == nil {
 		t.Error("expected error for a row with the wrong cell count")
 	}

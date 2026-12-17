@@ -291,6 +291,9 @@ func loadTaskRow(dir, id string) (*tasksState, *Row, error) {
 	row := s.file.Row(id)
 	if row == nil {
 		_ = s.Close()
+		if s.file.IsUnphased(id) {
+			return nil, nil, fmt.Errorf("task %s is outside a '## Phase N:' heading in TASKS.md and cannot be edited; run norman-state migrate", id)
+		}
 		return nil, nil, fmt.Errorf("task %s not found in TASKS.md", id)
 	}
 	return s, row, nil

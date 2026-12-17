@@ -33,6 +33,7 @@ func init() {
 //	waiting  TODO rows that are not ready, because a dependency is not DONE
 //	         (waiting_on) or exists nowhere (unresolved)
 //	other    PARTIAL and UNKNOWN rows, which are neither ready nor resumable
+//	warnings array of string, present only when non-empty (task rows outside a phase)
 //
 // Each entry (taskRef) has the fields:
 //
@@ -51,6 +52,8 @@ type nextReport struct {
 	Blocked []taskRef `json:"blocked"`
 	Waiting []taskRef `json:"waiting"`
 	Other   []taskRef `json:"other"`
+	// Warnings is omitted when empty; see statusReport.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 type taskRef struct {
@@ -103,6 +106,9 @@ func computeNext(tasks, archive *TaskFile) nextReport {
 			}
 		}
 	}
+	if w := tasks.UnphasedWarning(); w != "" {
+		r.Warnings = []string{w}
+	}
 	return r
 }
 
@@ -139,7 +145,10 @@ func (r nextReport) text() string {
 	})
 	section("Other", r.Other, func(t taskRef) string { return " (" + t.Status + ")" })
 	if b.Len() == 0 {
-		return "No tasks.\n"
+		b.WriteString("No tasks.\n")
+	}
+	for _, w := range r.Warnings {
+		fmt.Fprintf(&b, "Warning: %s\n", w)
 	}
 	return b.String()
 }

@@ -132,3 +132,8 @@
 ## 2026-12-17 — 5.2 Input validation tests: add-phase prd folder, directory prd, input limit; import-prd nested name and symlink source; next with a PARTIAL dependency; config-check empty project key — DONE
 
 - Tests only: add-phase prd folder/directory/input limit, import-prd nested and symlinked names, next PARTIAL dependency, empty project keys; breaks 7-13 killed
+
+## 2026-12-17 — 6.1 Read old TASKS.md layouts in place: header-driven columns, folded stray pipes, short rows, Needs column, warning for task tables outside a phase — DONE
+
+- Header-driven parser: 4/5/6-column tables, folded pipes, short rows, Needs column, non-numeric ids, non-task tables ignored, unphased rows warned; orchestrator fixed Needs non-id values and fenced # headings. status and next exit 0 on all 32 local projects, read-only
+- PATTERN: norman-state - real TASKS.md files drift far from the template; parse by each table's header and warn, never assume a fixed column count
