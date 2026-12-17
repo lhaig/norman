@@ -30,3 +30,10 @@
 | 3.1 | continue.md Steps 0, 1, 2, 4, 6.3, 7 call norman-state; SKILL.md names the CLI and the missing-binary rule, under 7.4 KB (FR-14) | [prd-lean-context.md](done/prd-lean-context.md) | DONE (2026-12-17) | continue.md Steps 0,1,2,4,6.3,7 and the FAILED/REJECTED paths call norman-state; SKILL.md names the CLI and the make install rule (7209 B); review MINOR, follow-ups fixed by orchestrator |
 | 3.2 | plan.md, maintenance.md, verify.md, security.md use the CLI; state.md keeps formats only (FR-15) | [prd-lean-context.md](done/prd-lean-context.md) | DONE (2026-12-17) | plan/maintenance/verify/security use add-phase, import-prd, prune, upgrade; state.md formats only (4363 -> 3530 B); review MINOR, follow-ups fixed by orchestrator |
 | 3.3 | End-to-end check on a fixture prds/ in a scratch repo, measure bytes read before/after, update README | [prd-lean-context.md](done/prd-lean-context.md) | DONE (2026-12-17) | e2e golden test add-phase -> start -> done (collapse) -> next; README documents norman-state, workflows/ and the 58% measurement; e2e found start failing without prds/active/ (fixed, shared ensureDir with cleanup); review MINOR |
+
+## Phase 4: Coverage follow-ups
+
+| # | Task | PRD | Status | Notes |
+|---|------|-----|--------|-------|
+| 4.1 | Stub-agent test harness for norman/workflows/*.js plus tests that kill sweep survivors M4-M8, and a two-file check-workflows test for M1; wire into make test |  | DONE (2026-12-17) | tools/workflow-harness.mjs runs workflow scripts with stub agents; 13 node:test cases; M1, M4-M8 all killed (M5 re-checked by orchestrator); review MINOR, unrouted-label test tightened |
+| 4.2 | Sweep Phases 2 and 3 (invariants via go test -overlay on tools/norman-state, comments on changed files) |  | DONE (2026-12-17) | Sweep of Phases 2-3: 44 invariants, 28 guarded, 14 confirmed unguarded, 2 refuted (os.Root makes the symlink-escape check defence in depth; gitMv only ever gets absolute paths). Comments: no stale scaffolding; long blocks are contracts and output formats, kept |

@@ -112,3 +112,14 @@
 
 - tools/workflow-harness.mjs runs workflow scripts with stub agents; 13 node:test cases; M1, M4-M8 all killed (M5 re-checked by orchestrator); review MINOR, unrouted-label test tightened
 - PATTERN: testing - workflow scripts become testable by compiling them as an AsyncFunction body with stubbed agent/pipeline/parallel/log and routing agent() by label
+
+## 2026-12-17 — 4.2 Sweep Phases 2 and 3 (invariants via go test -overlay on tools/norman-state, comments on changed files) — DONE
+
+- Sweep of Phases 2-3: 44 invariants, 28 guarded, 14 confirmed unguarded, 2 refuted (os.Root makes the symlink-escape check defence in depth; gitMv only ever gets absolute paths). Comments: no stale scaffolding; long blocks are contracts and output formats, kept
+- PATTERN: sweep - an overlay driver ran 44 exact-match breaks in minutes; agents were spent only on enumeration and on refuting the 16 survivors
+- PATTERN: testing - compare-before-write rechecks need a seam between read and write; a test that makes the write fail cannot tell whether the recheck ran
+- Confirmed unguarded (awaiting user decision on which get tests):
+  - high: done does not re-check TASKS-archive.md/progress.md (unchangedFile; archive pre-write check; progress re-check); prune overwrites an archive that appeared mid-run; start's post-move TASKS.md re-check (existing test forces the save to fail, so it cannot tell).
+  - medium: upgrade --apply re-check; add-phase accepts a prd outside the four folders (e.g. config.md), a directory as prd, input over maxPhaseInput; import-prd accepts nested names (sub/n.md) and a symlinked source; next treats... only-DONE rule untested for PARTIAL; config-check accepts an empty project key.
+  - low: WriteFileAtomic absolute-symlink refusal (writes inside prds/ to the wrong file instead of erroring).
+- Refuted: symlink-escape (os.Root still refuses; only the message changes); gitMv absolute-path check (all callers pass absolute paths).
