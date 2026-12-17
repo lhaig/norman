@@ -74,3 +74,14 @@
 - Orchestrator follow-up from review: a row whose active/ PRD file is missing was impossible to complete (the move failed late); done now refuses up front with "PRD ... is missing; restore it or fix the link". Test added.
 - Tests: go test -race ok; gosec Issues 0, Nosec 1; make test ok.
 - Open review notes (MINOR): the archive is not re-checked after the git mv (TASKS.md is); TestDoneAllowsBlockedAndPartial's final assertion is loose; TestDoneUndoesMoveWhenTasksChangeMidRun does not assert done/ is removed in that path.
+
+## 2026-12-17 — 2.7 Makefile: build into ~/.local/bin on install and install-codex, remove on uninstall, report in status, make test runs every Go module (FR-13) — DONE
+
+- make install/install-codex build norman-state into BIN_DIR (~/.local/bin), uninstall removes only our binary (go version -m), status reports it, make test runs every tools/ module; version subcommand; review MINOR
+- PATTERN: make - identify an installed Go binary with go version -m and its module path instead of executing it
+- Orchestrator follow-up: the marker check was written twice (uninstall and status); now one NS_IS_OURS variable. deslop on the diff: 0 clusters. Verified in a temp HOME: install -> [ok] with version, uninstall -> removed, second status -> [miss], a foreign executable named norman-state is kept.
+
+## 2026-12-17 — Sweep of Phase 1 (invariants + comments)
+
+- Invariants: 8 mutations in a throwaway worktree; 3 killed, 5 survived. Survivors: M1 check-workflows only fails on the last file (multi-file run not tested); M4 unknown agent accepted unvalidated; M5 DONE without test evidence accepted; M6 twice-rejected work reported DONE; M7 verify never selects adversarial; M8 secure stops interpolating states. M4-M8 survive because nothing executes workflow script logic -- make test only parses them. Awaiting user decision on which are worth a test (a stub-agent harness would cover M4-M8).
+- Comments: norman-continue.js 16-line classification block compressed to 6 lines; stale SKILL.md step references now point at continue.md.
