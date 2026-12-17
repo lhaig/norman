@@ -72,19 +72,12 @@ const REVIEW = {
 const needsAdvisor = (complexity) =>
   A.advisorMode === 'always' || (A.advisorMode === 'auto' && complexity !== 'low')
 
-// Classification runs on the SMALLEST model (quick_model, default haiku) and is
-// the cheapest decision in the pipeline -- but everything downstream used to hang
-// on it unconditionally: which specialist runs, and whether the task runs at all.
-// That is an inverted risk profile, and in practice this is the only stage that
-// ever fails (a returned agent name that does not exist; a subagent that finishes
-// without emitting the schema). Both are now absorbed here rather than ending the
-// task.
-//
-// Step 3 of SKILL.md asks the classifier to verify its own choice against
-// `ls ~/.claude/agents/`. That instruction stays, but it is no longer TRUSTED:
-// asking the weakest model to self-certify and then using the answer unchecked is
-// what let a nonexistent agent type through. Validate deterministically instead --
-// it costs nothing and cannot fail.
+// Classification runs on the smallest model (quick_model) and is the stage that
+// fails in practice: it names an agent that does not exist, or finishes without
+// emitting the schema. Both fall back to FALLBACK_SUBAGENT here instead of ending
+// the task. continue.md Step 3 still asks the classifier to check its own choice,
+// but that answer is not trusted: unchecked self-certification is how a
+// nonexistent agent type once killed a run. The check below is deterministic.
 const FALLBACK_SUBAGENT = 'general-purpose'
 
 const safeClassification = (cls, task, source = 'classifier') => {
@@ -130,7 +123,7 @@ ${extra || ''}`
 const results = await pipeline(
   A.tasks,
 
-  // Stage 1: classify (Step 3). NON-FATAL: a classification failure must not cost
+  // Stage 1: classify (continue.md Step 3). NON-FATAL: a classification failure must not cost
   // the task its implement stage and -- more importantly -- its advisor review.
   // Dropping the item here is the worst outcome available, because a worker that
   // already did the work still leaves it on disk, unreviewed and looking finished.

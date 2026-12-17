@@ -44,7 +44,7 @@ The orchestrator prepares everything before the call and does all `prds/` update
 
 ### After the workflow returns
 
-Process results in task order, applying SKILL.md Mode 4 Step 6:
+Process results in task order, applying continue.md Step 6:
 
 - **`final: DONE`** (quality PASS or MINOR): run the Step 6.3 commit flow. Log MINOR issues in progress.md as improvement notes. Log `patterns` from worker and reviewer.
 - **Isolated batches:** each DONE worker's changes live in its worktree (`report.workdir`), not the working tree. Bring them over before committing:
