@@ -123,3 +123,12 @@
   - medium: upgrade --apply re-check; add-phase accepts a prd outside the four folders (e.g. config.md), a directory as prd, input over maxPhaseInput; import-prd accepts nested names (sub/n.md) and a symlinked source; next treats... only-DONE rule untested for PARTIAL; config-check accepts an empty project key.
   - low: WriteFileAtomic absolute-symlink refusal (writes inside prds/ to the wrong file instead of erroring).
 - Refuted: symlink-escape (os.Root still refuses; only the message changes); gitMv absolute-path check (all callers pass absolute paths).
+
+## 2026-12-17 — 5.1 Concurrency re-check tests: test seam between read and write in done, prune, start and upgrade; tests for the 6 confirmed re-check gaps — DONE
+
+- testHook seam (no-op in production) at five named points; tests change a state file between read and recheck; breaks 1-6 killed (orchestrator re-ran all via overlay)
+- PATTERN: testing - a named-point testHook var lets a test change files between a command's read and its compare-before-write recheck
+
+## 2026-12-17 — 5.2 Input validation tests: add-phase prd folder, directory prd, input limit; import-prd nested name and symlink source; next with a PARTIAL dependency; config-check empty project key — DONE
+
+- Tests only: add-phase prd folder/directory/input limit, import-prd nested and symlinked names, next PARTIAL dependency, empty project keys; breaks 7-13 killed

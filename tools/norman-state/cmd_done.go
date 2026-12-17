@@ -207,6 +207,7 @@ func doDone(o *stateOpts, note string, patterns []string) (doneResult, error) {
 		return cause
 	}
 
+	testHook("done.before-checks")
 	if err := s.unchanged(); err != nil {
 		return doneResult{}, err
 	}
@@ -246,6 +247,7 @@ func doDone(o *stateOpts, note string, patterns []string) (doneResult, error) {
 		return doneResult{}, rollback(fmt.Errorf("write %s: %w", tasksName, err))
 	}
 	undo = append(undo, func() error { return WriteFileAtomic(s.r, tasksName, s.raw, 0o644) })
+	testHook("done.before-progress-check")
 	if err := unchangedFile(s.r, progressName, progressOrig, progressExisted); err != nil {
 		return doneResult{}, rollback(err)
 	}

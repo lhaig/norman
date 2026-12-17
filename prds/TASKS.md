@@ -7,3 +7,5 @@
 ## Phase 3: Use the CLI in the references — 3 tasks completed 2026-12-17 (see [TASKS-archive.md](TASKS-archive.md))
 
 ## Phase 4: Coverage follow-ups — 2 tasks completed 2026-12-17 (see [TASKS-archive.md](TASKS-archive.md))
+
+## Phase 5: Close sweep gaps — 2 tasks completed 2026-12-17 (see [TASKS-archive.md](TASKS-archive.md))

@@ -188,11 +188,20 @@ func TestAddPhaseRejectsInvalid(t *testing.T) {
 		{"nonexistent prd", `{"name":"P","tasks":[{"task":"a","prd":"backlog/nope.md"}]}`},
 		{"directory prd", `{"name":"P","tasks":[{"task":"a","prd":"backlog"}]}`},
 		{"bracket in prd", `{"name":"P","tasks":[{"task":"a","prd":"backlog/a].md"}]}`},
+		{"config.md prd", `{"name":"P","tasks":[{"task":"a","prd":"config.md"}]}`},
+		{"TASKS.md prd", `{"name":"P","tasks":[{"task":"a","prd":"TASKS.md"}]}`},
+		{"root x.md prd", `{"name":"P","tasks":[{"task":"a","prd":"x.md"}]}`},
+		{"directory below folder", `{"name":"P","tasks":[{"task":"a","prd":"backlog/sub"}]}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := newPrdsRepo(t)
 			path := filepath.Join(dir, "prds", "TASKS.md")
+			writeTestFile(t, filepath.Join(dir, "prds", "config.md"), "# c\n")
+			writeTestFile(t, filepath.Join(dir, "prds", "x.md"), "# x\n")
+			if err := os.MkdirAll(filepath.Join(dir, "prds", "backlog", "sub"), 0o755); err != nil {
+				t.Fatal(err)
+			}
 			const orig = "# Tasks\n\n## Phase 1: A\n\n| # | Task | PRD | Status | Notes |\n|---|------|-----|--------|-------|\n| 1.1 | t | | TODO | |\n"
 			writeTestFile(t, path, orig)
 			code, out, errs := runAddPhaseCLI(dir, tt.input)
@@ -206,6 +215,24 @@ func TestAddPhaseRejectsInvalid(t *testing.T) {
 				t.Errorf("TASKS.md changed: %q", got)
 			}
 		})
+	}
+}
+
+func TestAddPhaseRejectsOversizedInput(t *testing.T) {
+	dir := newPrdsRepo(t)
+	path := filepath.Join(dir, "prds", "TASKS.md")
+	const orig = "# Tasks\n"
+	writeTestFile(t, path, orig)
+	input := `{"name":"P","tasks":[{"task":"a","notes":"` + strings.Repeat("a", maxPhaseInput) + `"}]}`
+	code, out, errs := runAddPhaseCLI(dir, input)
+	if code != 1 {
+		t.Fatalf("exit %d, want 1; stdout %q", code, out)
+	}
+	if errs == "" {
+		t.Error("expected a message on stderr")
+	}
+	if got, _ := os.ReadFile(path); string(got) != orig {
+		t.Errorf("TASKS.md changed (%d bytes)", len(got))
 	}
 }
 

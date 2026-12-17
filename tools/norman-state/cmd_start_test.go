@@ -262,30 +262,25 @@ func TestStartWriteFailureMovesPRDBack(t *testing.T) {
 }
 
 func TestStartConcurrentTasksChangePreserved(t *testing.T) {
+	// The real save runs; TASKS.md changes after the PRD move and before the
+	// recheck. active/ is made absent so start creates it and must remove it.
 	dir := newRepo(t)
-	path := filepath.Join(dir, "prds", "TASKS.md")
-	before := readTasks(t, dir)
-	concurrent := before + "\n<!-- edited by someone else -->\n"
-	orig := renameFile
-	// TASKS.md changes after the PRD move and before the write lands.
-	renameFile = func(*os.Root, string, string) error {
-		if err := os.WriteFile(path, []byte(concurrent), 0o600); err != nil {
-			t.Error(err)
+	git(t, dir, "rm", "-q", "-r", "-f", "prds/active")
+	git(t, dir, "commit", "-q", "-m", "drop active")
+	before := snap(t, dir)
+	orig := readTasks(t, dir)
+	concurrent := orig + "\n<!-- edited by someone else -->\n"
+	setTestHook(t, "start.before-recheck", func() {
+		if !exists(dir, "prds/active/prd-a.md") {
+			t.Error("hook ran before the PRD move")
 		}
-		return errors.New("write lost the race")
-	}
-	t.Cleanup(func() { renameFile = orig })
-
+		writeConcurrent(t, dir, "TASKS.md", concurrent)
+	})
 	code, _, errs := runCmd("start", "--dir", dir, "1.1")
-	if code != 1 {
+	if code != 1 || !strings.Contains(errs, "changed while") {
 		t.Fatalf("code %d stderr %q", code, errs)
 	}
-	if !exists(dir, "prds/backlog/prd-a.md") || exists(dir, "prds/active/prd-a.md") {
-		t.Error("PRD was not moved back to backlog/")
-	}
-	if got := readTasks(t, dir); got != concurrent {
-		t.Errorf("concurrent change not preserved:\n%s", got)
-	}
+	requireRolledBack(t, dir, before, "TASKS.md", concurrent, orig, true)
 }
 
 func TestStartRealTasksSharedPRD(t *testing.T) {

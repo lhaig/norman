@@ -250,3 +250,18 @@ func TestConfigSetIntoEmptySection(t *testing.T) {
 		})
 	}
 }
+
+func TestUpgradeConfigChangedDuringRunIsPreserved(t *testing.T) {
+	cfg := "# Norman Config\n\n## Session Limits\nmax_tasks_per_session: 15\n"
+	dir := maintRepo(t, map[string]string{"config.md": cfg})
+	before := snap(t, dir)
+	concurrent := cfg + "# edited by someone else\n"
+	setTestHook(t, "upgrade.before-recheck", func() {
+		writeConcurrent(t, dir, "config.md", concurrent)
+	})
+	code, _, errOut := maintRun(t, "upgrade", "--dir", dir, "--apply")
+	if code != 1 || !strings.Contains(errOut, "changed while upgrading") {
+		t.Fatalf("code %d stderr %q", code, errOut)
+	}
+	requireRolledBack(t, dir, before, "config.md", concurrent, cfg, true)
+}

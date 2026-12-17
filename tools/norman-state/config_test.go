@@ -183,3 +183,29 @@ func sorted(s []string) []string {
 	slices.Sort(out)
 	return out
 }
+
+// emptyProjectKeys is the real config with name and repo left blank.
+func emptyProjectKeys(t *testing.T) string {
+	t.Helper()
+	cfg := string(readFixture(t, "real-config.md"))
+	cfg = strings.Replace(cfg, "name: norman\n", "name:\n", 1)
+	cfg = strings.Replace(cfg, "repo: https://github.com/lhaig/norman\n", "repo: \n", 1)
+	if strings.Contains(cfg, "norman\nrepo") || strings.Contains(cfg, "lhaig/norman\n") {
+		t.Fatal("fixture replacement did not apply")
+	}
+	return cfg
+}
+
+func TestConfigValidateEmptyProjectKeyIsMissing(t *testing.T) {
+	c, err := ParseConfig([]byte(emptyProjectKeys(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := c.Validate()
+	if r.OK() {
+		t.Fatalf("empty project keys must not validate: %+v", r)
+	}
+	if !slices.Equal(r.Missing, []string{"name", "repo"}) || len(r.Invalid) != 0 || len(r.Unknown) != 0 {
+		t.Errorf("report = %+v, want only name and repo missing", r)
+	}
+}

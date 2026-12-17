@@ -166,6 +166,7 @@ func runUpgrade(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		}
 		if out := cfg.Bytes(); !bytes.Equal(out, orig) {
 			// WriteFileAtomic does not lock, so refuse if the file moved on.
+			testHook("upgrade.before-recheck")
 			now, err := sd.r.ReadFile(path)
 			if err != nil || !bytes.Equal(now, orig) {
 				fmt.Fprintln(stderr, "upgrade: prds/config.md changed while upgrading; nothing written")

@@ -37,3 +37,10 @@
 |---|------|-----|--------|-------|
 | 4.1 | Stub-agent test harness for norman/workflows/*.js plus tests that kill sweep survivors M4-M8, and a two-file check-workflows test for M1; wire into make test |  | DONE (2026-12-17) | tools/workflow-harness.mjs runs workflow scripts with stub agents; 13 node:test cases; M1, M4-M8 all killed (M5 re-checked by orchestrator); review MINOR, unrouted-label test tightened |
 | 4.2 | Sweep Phases 2 and 3 (invariants via go test -overlay on tools/norman-state, comments on changed files) |  | DONE (2026-12-17) | Sweep of Phases 2-3: 44 invariants, 28 guarded, 14 confirmed unguarded, 2 refuted (os.Root makes the symlink-escape check defence in depth; gitMv only ever gets absolute paths). Comments: no stale scaffolding; long blocks are contracts and output formats, kept |
+
+## Phase 5: Close sweep gaps
+
+| # | Task | PRD | Status | Notes |
+|---|------|-----|--------|-------|
+| 5.1 | Concurrency re-check tests: test seam between read and write in done, prune, start and upgrade; tests for the 6 confirmed re-check gaps |  | DONE (2026-12-17) | testHook seam (no-op in production) at five named points; tests change a state file between read and recheck; breaks 1-6 killed (orchestrator re-ran all via overlay) |
+| 5.2 | Input validation tests: add-phase prd folder, directory prd, input limit; import-prd nested name and symlink source; next with a PARTIAL dependency; config-check empty project key |  | DONE (2026-12-17) | Tests only: add-phase prd folder/directory/input limit, import-prd nested and symlinked names, next PARTIAL dependency, empty project keys; breaks 7-13 killed |

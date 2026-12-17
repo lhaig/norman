@@ -123,6 +123,7 @@ func doStart(o *stateOpts) (stateResult, error) {
 		}
 	}
 	// Re-check right before writing; any failure from here undoes the move.
+	testHook("start.before-recheck")
 	err = s.unchanged()
 	if err == nil {
 		err = SaveTasks(s.r, tasksName, s.file)

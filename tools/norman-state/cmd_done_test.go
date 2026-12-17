@@ -425,3 +425,70 @@ func TestDoneRefusesMissingPRD(t *testing.T) {
 		t.Error("state changed")
 	}
 }
+
+// collapseTasks finishes phase 1 with the last task, so done collapses the
+// phase (writing the archive) and moves prd-x.md to done/.
+const collapseTasks = "# Tasks\n\n## Phase 1: One\n\n" + doneHeader +
+	"| 1.1 | a | [prd-x.md](active/prd-x.md) | DONE (2026-05-02) | |\n" +
+	"| 1.2 | b | [prd-x.md](active/prd-x.md) | ACTIVE | |\n" +
+	"\n## Phase 2: Two\n\n" + doneHeader + "| 2.1 | z | none | TODO | |\n"
+
+func TestDoneArchiveChangedBeforeWritesIsPreserved(t *testing.T) {
+	requireGit(t)
+	const arch = "# Tasks Archive\n"
+	tests := []struct {
+		name    string
+		archive map[string]string
+		orig    string
+		exists  bool
+	}{
+		{"archive absent then created", nil, "", false},
+		{"archive present then edited", map[string]string{"TASKS-archive.md": arch}, arch, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			files := map[string]string{"TASKS.md": collapseTasks, "active/prd-x.md": "x\n", "progress.md": "# Progress\n"}
+			for k, v := range tt.archive {
+				files[k] = v
+			}
+			dir := doneRepo(t, files)
+			before := snap(t, dir)
+			concurrent := tt.orig + "\n## Phase 9: someone else\n"
+			setTestHook(t, "done.before-checks", func() {
+				writeConcurrent(t, dir, "TASKS-archive.md", concurrent)
+			})
+			if c, _, errs := runCmd("done", "--dir", dir, "1.2", "--note", "n"); c != 1 || !strings.Contains(errs, "TASKS-archive.md changed") {
+				t.Fatalf("exit %d: %s", c, errs)
+			}
+			requireRolledBack(t, dir, before, "TASKS-archive.md", concurrent, tt.orig, tt.exists)
+		})
+	}
+}
+
+func TestDoneProgressChangedBeforeWriteRollsBackEverything(t *testing.T) {
+	requireGit(t)
+	const arch = "# Tasks Archive\n"
+	for _, withArchive := range []bool{false, true} {
+		name := "archive absent"
+		files := map[string]string{"TASKS.md": collapseTasks, "active/prd-x.md": "x\n", "progress.md": "# Progress\n"}
+		if withArchive {
+			name = "archive present"
+			files["TASKS-archive.md"] = arch
+		}
+		t.Run(name, func(t *testing.T) {
+			dir := doneRepo(t, files)
+			before := snap(t, dir)
+			concurrent := "# Progress\n\nsomeone else's note\n"
+			setTestHook(t, "done.before-progress-check", func() {
+				if !exists(dir, "prds/done/prd-x.md") {
+					t.Error("hook ran before the PRD move")
+				}
+				writeConcurrent(t, dir, "progress.md", concurrent)
+			})
+			if c, _, errs := runCmd("done", "--dir", dir, "1.2", "--note", "n"); c != 1 || !strings.Contains(errs, "progress.md changed") {
+				t.Fatalf("exit %d: %s", c, errs)
+			}
+			requireRolledBack(t, dir, before, "progress.md", concurrent, "# Progress\n", true)
+		})
+	}
+}

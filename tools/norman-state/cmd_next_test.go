@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -192,5 +193,34 @@ func TestNextRealSnapshot(t *testing.T) {
 	}
 	if len(r.Ready) != 0 {
 		t.Fatalf("ready = %v", ids(r.Ready))
+	}
+}
+
+func TestComputeNextPartialDoesNotSatisfyNeeds(t *testing.T) {
+	const tasks = `# Tasks
+
+## Phase 1: P
+
+| # | Task | PRD | Status | Notes |
+|---|------|-----|--------|-------|
+| 1.1 | half done | | PARTIAL | |
+| 1.2 | needs partial | | TODO | needs: 1.1 |
+`
+	r := computeNext(mustParse(t, tasks), mustParse(t, ""))
+	if slices.Contains(ids(r.Ready), "1.2") {
+		t.Errorf("1.2 must not be ready while 1.1 is PARTIAL: %v", ids(r.Ready))
+	}
+	var found bool
+	for _, w := range r.Waiting {
+		if w.ID != "1.2" {
+			continue
+		}
+		found = true
+		if !reflect.DeepEqual(w.WaitingOn, []string{"1.1"}) || len(w.Unresolved) != 0 {
+			t.Errorf("waiting_on=%v unresolved=%v", w.WaitingOn, w.Unresolved)
+		}
+	}
+	if !found {
+		t.Errorf("1.2 not waiting: %+v", r.Waiting)
 	}
 }

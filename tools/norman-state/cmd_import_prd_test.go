@@ -94,6 +94,56 @@ func TestImportPrdSymlinkRefused(t *testing.T) {
 	}
 }
 
+func commitAll(t *testing.T, dir string) {
+	t.Helper()
+	git(t, dir, "add", ".")
+	git(t, dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "init")
+}
+
+func TestImportPrdRefusesSubdirName(t *testing.T) {
+	dir := newPrdsRepo(t)
+	if err := os.MkdirAll(filepath.Join(dir, "prds", "research", "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(dir, "prds", "research", "sub", "n.md"), "# n\n")
+	commitAll(t, dir)
+	if err := os.MkdirAll(filepath.Join(dir, "prds", "backlog", "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	before := git(t, dir, "status", "--porcelain")
+	if code, _, _ := runImportPrdCLI(dir, "sub/n.md"); code != 1 {
+		t.Errorf("exit %d, want 1", code)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "prds", "research", "sub", "n.md")); err != nil {
+		t.Errorf("source moved: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "prds", "backlog", "sub", "n.md")); err == nil {
+		t.Error("file landed in backlog/sub")
+	}
+	if after := git(t, dir, "status", "--porcelain"); after != before {
+		t.Errorf("git status changed: %q -> %q", before, after)
+	}
+}
+
+func TestImportPrdRefusesTrackedSymlink(t *testing.T) {
+	dir := newPrdsRepo(t)
+	research := filepath.Join(dir, "prds", "research")
+	writeTestFile(t, filepath.Join(research, "real.md"), "# real\n")
+	if err := os.Symlink("real.md", filepath.Join(research, "link.md")); err != nil {
+		t.Skip(err)
+	}
+	commitAll(t, dir)
+	if code, _, _ := runImportPrdCLI(dir, "link.md"); code != 1 {
+		t.Errorf("exit %d, want 1", code)
+	}
+	if _, err := os.Lstat(filepath.Join(research, "link.md")); err != nil {
+		t.Errorf("symlink moved: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "prds", "backlog", "link.md")); err == nil {
+		t.Error("symlink landed in backlog")
+	}
+}
+
 func TestImportPrdUntracked(t *testing.T) {
 	dir := newPrdsRepo(t)
 	writeTestFile(t, filepath.Join(dir, "prds", "research", "u.md"), "# u\n")

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -131,5 +132,26 @@ func TestMaintPreflight(t *testing.T) {
 	}
 	if code, _, _ := maintRun(t, "config-check", "--bogus"); code != 2 {
 		t.Errorf("bad flag code = %d, want 2", code)
+	}
+}
+
+func TestConfigCheckEmptyProjectKeys(t *testing.T) {
+	dir := maintRepo(t, map[string]string{"config.md": emptyProjectKeys(t)})
+	code, out, errOut := maintRun(t, "config-check", "--dir", dir)
+	if code != 0 {
+		t.Fatalf("code = %d, stderr %q", code, errOut)
+	}
+	for _, w := range []string{"missing: name (project key", "missing: repo (project key"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("stdout %q lacks %q", out, w)
+		}
+	}
+	_, jout, _ := maintRun(t, "config-check", "--dir", dir, "--json")
+	var got configCheckResult
+	if err := json.Unmarshal([]byte(jout), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.OK || !slices.Equal(got.Missing, []string{"name", "repo"}) || !slices.Equal(got.ProjectMissing, []string{"name", "repo"}) {
+		t.Errorf("result = %+v", got)
 	}
 }

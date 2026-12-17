@@ -152,6 +152,7 @@ func prune(r *os.Root, only []int, apply bool, today string) (pruneResult, error
 		}
 	}
 
+	testHook("prune.before-recheck")
 	// WriteFileAtomic does not lock, so refuse if either file moved on.
 	if cur, err := r.ReadFile(tasksPath); err != nil || !bytes.Equal(cur, tasksOrig) {
 		return res, errors.New("TASKS.md changed while pruning; nothing written")

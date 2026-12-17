@@ -17,6 +17,17 @@ import (
 	"time"
 )
 
+// testHook is a test seam, a no-op in production. Tests replace it to change
+// a file at a named point and so race a command's compare-before-write
+// rechecks. The points are:
+//
+//	done.before-checks          done: state read, nothing written yet
+//	done.before-progress-check  done: archive and TASKS.md written, progress.md not
+//	prune.before-recheck        prune: both files built, before the recheck
+//	start.before-recheck        start: PRD moved, before the TASKS.md recheck
+//	upgrade.before-recheck      upgrade: config.md built, before the recheck
+var testHook = func(point string) {}
+
 var dateRe = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
 
 // gitRun runs git with the given arguments in dir and returns its trimmed

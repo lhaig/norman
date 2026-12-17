@@ -246,3 +246,18 @@ func TestCollapsePhaseLastPhaseNoFinalNewline(t *testing.T) {
 		t.Errorf("archive %q", af.Bytes())
 	}
 }
+
+func TestPruneArchiveAppearingDuringRunIsPreserved(t *testing.T) {
+	pruneFixedClock(t)
+	dir := maintRepo(t, map[string]string{"TASKS.md": pruneTasks})
+	before := snap(t, dir)
+	concurrent := "# Tasks Archive\n\n## Phase 9: someone else\n"
+	setTestHook(t, "prune.before-recheck", func() {
+		writeConcurrent(t, dir, "TASKS-archive.md", concurrent)
+	})
+	code, _, errOut := maintRun(t, "prune", "--dir", dir, "--apply")
+	if code != 1 || !strings.Contains(errOut, "TASKS-archive.md changed") {
+		t.Fatalf("code %d stderr %q", code, errOut)
+	}
+	requireRolledBack(t, dir, before, "TASKS-archive.md", concurrent, "", false)
+}
