@@ -21,7 +21,8 @@ The orchestrator prepares everything BEFORE launching the workflow, passes it vi
   "patterns": "relevant PATTERN lines from progress.md",
   "commands": { "build": "...", "test": "...", "lint": "..." },
   "tasks": [
-    { "id": "3.1", "description": "...", "acceptanceCriteria": "from the PRD", "spike": false }
+    { "id": "3.1", "description": "...", "acceptanceCriteria": "from the PRD", "spike": false,
+      "agentType": "golang-pro", "files": ["..."], "context": "...", "complexity": "medium" }
   ]
 }
 ```
@@ -32,7 +33,7 @@ Set `isolate: true` whenever `tasks.length > 1` — workers then run in git work
 
 `knownSubagents` is the list of agent types actually available in this session (the orchestrator has it; the Agent tool description enumerates them). The script validates the classifier's choice against it and falls back to `general-purpose` on a miss. **Pass it.** Omitting it skips validation, which is how a nonexistent agent type reached `agentType` and killed a run. Classification runs on the smallest model and is the one stage that fails in practice — so its output is checked in code rather than trusted, and a failure there now costs a slightly less specialised worker instead of the whole task.
 
-If the right specialist is obvious for the repo (in a single-language codebase it usually is, and the classifier will return the same one every time), consider skipping the stage entirely: pass the agent type in `args` and drop stage 1. That removes the failure mode rather than absorbing it, and saves an agent per task.
+If the right specialist is obvious for the repo (in a single-language codebase it usually is, and the classifier will return the same one every time), set the optional per-task `agentType` (with `files`, `context` and `complexity` if known) in `args`. When `agentType` is set, stage 1 skips the classify agent, the value is still checked against `knownSubagents`, and `complexity` defaults to `medium`. That removes the failure mode rather than absorbing it, and saves an agent per task.
 
 ## Reference script
 
@@ -178,10 +179,22 @@ const results = await pipeline(
   // shape of the task, not its test plan, and a long implementer brief invites the
   // classifier to start implementing instead of classifying.
   async (task) => {
+    // Per-task agentType skips classification entirely (still validated below).
+    if (task.agentType) {
+      return safeClassification(
+        {
+          subagent: task.agentType,
+          files: Array.isArray(task.files) ? task.files : [],
+          context: task.context || '',
+          complexity: task.complexity || 'medium',
+        },
+        task,
+      )
+    }
     let cls = null
     try {
       cls = await agent(
-        `Read ${A.subagentsGuidePath} for the classification guide. Search the codebase for files relevant to this task (read at most 5), verify the chosen subagent exists per the guide, and return the classification.\n\nTASK ${task.id}: ${task.description}`,
+        `RULE: you only classify. Do NOT create, edit, move or delete any file, and do not run any command that writes files (no builds that emit artifacts, no formatters, no git). Read and search only.\n\nRead ${A.subagentsGuidePath} for the classification guide. Search the codebase for files relevant to this task (read at most 5), verify the chosen subagent exists per the guide, and return the classification.\n\nTASK ${task.id}: ${task.description}`,
         { model: A.quickModel, phase: 'Classify', label: `classify:${task.id}`, schema: CLASSIFY }
       )
     } catch (e) {

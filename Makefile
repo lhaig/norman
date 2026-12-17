@@ -197,3 +197,6 @@ status-codex:
 
 test:
 	@cd tools/codex-agents && go test ./...
+	@sh tools/check-workflows.test.sh
+	@node tools/check-workflows.mjs norman/workflows/*.js
+	@awk '/^## Reference script/{f=1} f&&/^```js$$/{g=1;next} g&&/^```$$/{exit} g' norman/references/workflow.md | diff - norman/workflows/norman-continue.js

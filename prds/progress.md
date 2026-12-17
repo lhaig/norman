@@ -28,3 +28,11 @@
 - PATTERN: go - Lossless line-based parsing: keep the raw text of every line, re-render only modified rows or entries; gives byte-identical round trip and single-line diffs by design.
 - PATTERN: go - Atomic write via temp file in the same dir, with a package-level rename var for failure injection.
 - PATTERN: go - Built Go binaries in new tool modules need a .gitignore entry.
+
+## 2026-12-17 — 1.2 continue script as a saved file — DONE
+
+- Files: norman/workflows/norman-continue.js, tools/check-workflows.mjs (+ .test.sh), Makefile test target, workflow.md (args shape documents per-task agentType/files/context/complexity; reference block kept byte-identical to the file and checked in make test).
+- Tests: make test passes; a broken copy in norman/workflows/ fails make test.
+- Review MINOR, notes for 1.4/2.7: the unknown-agent log line still says "classifier returned" on the agentType path; make test now needs node on PATH; the help text for `test` is stale.
+- PATTERN: workflow - plain `node --check` rejects top-level return; parse-check Workflow scripts by stripping `export` and compiling with new AsyncFunction(...) without running them.
+- PATTERN: docs - keep a doc reference block and its source file in sync with an awk-extract + diff step in make test.
