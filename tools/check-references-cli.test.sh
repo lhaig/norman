@@ -25,6 +25,8 @@ for f in verify.md security.md; do
   need $f 'prds/backlog/'
 done
 deny verify.md 'update TASKS\.md notes'
+need continue.md 'scripts/check-norman-state.sh'
+deny continue.md 'command -v norman-state'
 need state.md 'norman-state. is the only writer of TASKS.md, TASKS-archive.md and PRD folder moves'
 deny state.md 'context budget'
 deny state.md 'PRD Lifecycle'

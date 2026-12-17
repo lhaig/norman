@@ -142,3 +142,8 @@
 
 - norman-state migrate: dry run, --diff, --apply with compare-before-write (migrate.before-recheck); canonical 5-col tables, phases for unphased headings, status mapping with 'was:' in Notes, needs-a-decision list. Orchestrator re-ran on fresh copies of all 32 projects: all rc=0, no warnings, task ids unchanged, second run no-op. Deviations: unreadable config.md is skipped with a note; extra cells in a table without Notes fold into the new Notes; 'DONE <extra>' left as is (parses as DONE); plain integer ids in a Needs column go to needs-text
 - PATTERN: norman-state - migrate verifies its own output (re-parse, 5 cells, same ids) before writing; keep that self-check for any rewriting command
+
+## 2026-12-17 — 6.3 Binary check: make norman-state target; skill compares norman-state version with the repo and prints the build command when missing or stale — DONE
+
+- make norman-state target; norman/scripts/check-norman-state.sh (missing / not on PATH / no version / stale vs last tools/norman-state commit -> prints build command, exit 1; no git checkout -> note, exit 0); SKILL.md and continue.md call it before the first norman-state call; tools/check-norman-state.test.sh (17 cases, 4 mutations guarded)
+- PATTERN: tooling - compare the binary against the last commit that touched its source (merge-base --is-ancestor), not the repo HEAD, so doc-only pulls do not force a rebuild

@@ -22,7 +22,7 @@ done
 for c in 'git mv' 'Update the task row in `prds/TASKS.md`' 'Append to `prds/progress.md`'; do
   if grep -qF "$c" "$cont"; then echo "FAIL: continue.md still instructs '$c'"; fail=1; fi
 done
-for c in 'norman-state' 'make install'; do
+for c in 'norman-state' 'make install' 'scripts/check-norman-state.sh'; do
   grep -qF "$c" norman/SKILL.md || { echo "FAIL: SKILL.md does not mention '$c'"; fail=1; }
 done
 [ "$fail" -eq 0 ] && echo "ok: workflow docs"

@@ -4,7 +4,7 @@ Start with: "continue norman", "run the norman", or just "norman"
 
 ### Step 0: Initialize Session
 
-Run `command -v norman-state`. If it is missing, tell the user to run `make install` in the norman repo (`make install-codex` on Codex) and stop.
+Run `sh <skill dir>/scripts/check-norman-state.sh` (the skill dir holds SKILL.md). If it exits non-zero, `norman-state` is missing or older than the skill: show the user its output, which names the build command (`make -C <norman repo> norman-state`), and stop. Do not build it yourself.
 
 Read `prds/config.md` for session limits, model settings, `advisor_mode`, `sweep_mode` and `progress_compress_after`, and initialize `session_tasks_completed = 0`.
 

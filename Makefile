@@ -38,7 +38,7 @@ CODEX_LINKS := \
 	$(CODEX_SKILLS)/sweep:$(REPO)/sweep \
 	$(CODEX_HOME)/AGENTS.md:$(CLAUDE_HOME)/CLAUDE.md
 
-.PHONY: install uninstall status install-codex uninstall-codex status-codex test help
+.PHONY: install uninstall status install-codex uninstall-codex status-codex norman-state test help
 
 help:
 	@echo "Claude Code targets:"
@@ -55,6 +55,7 @@ help:
 	@echo "  uninstall-codex  Remove the skill symlinks, generated agent TOML files and the norman-state binary"
 	@echo "  status-codex     Show link state, generated agent count and the norman-state binary"
 	@echo "Other:"
+	@echo "  norman-state     Build only the norman-state binary into $(BIN_DIR) (after a git pull)"
 	@echo "  BIN_DIR=<dir>    Where norman-state is built (default ~/.local/bin)"
 	@echo "  test             Run Go tests for every Go module under tools/, parse-check norman/workflows/*.js and run their logic against stubbed agents (needs node)"
 
@@ -239,10 +240,14 @@ status-codex:
 		echo "[info] $$n generated agents in $(CODEX_HOME)/agents/"
 	@$(call status-norman-state)
 
+norman-state:
+	@$(call build-norman-state)
+
 test:
 	@for m in tools/*/go.mod; do d=$$(dirname "$$m"); echo "[test] $$d"; (cd "$$d" && go test ./...) || exit 1; done
 	@sh tools/check-workflows.test.sh
 	@sh tools/check-references-cli.test.sh
+	@sh tools/check-norman-state.test.sh
 	@node tools/check-workflows.mjs norman/workflows/*.js
 	@node --test tools/workflow-scripts.test.mjs
 	@sh tools/check-workflow-docs.test.sh

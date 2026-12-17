@@ -100,7 +100,7 @@ Because all state is in files and every task ends in a git commit, you can kill 
 
 `tools/norman-state` is a Go CLI (standard library only) that performs all `prds/` bookkeeping for the norman skill: task status changes, PRD moves, phase collapse and the progress log. Writes are atomic, PRD moves go through `git mv`, and a phase collapses into `TASKS-archive.md` once all its tasks are done. The skill calls it instead of reading and editing markdown by hand, so a session reads the result of one command (`norman-state next --json`) rather than the whole of `TASKS.md`.
 
-`make install` and `make install-codex` build it into `~/.local/bin` (override with `BIN_DIR`). When the binary is not on `PATH`, the skill tells the user to run `make install` and stops.
+`make install` and `make install-codex` build it into `~/.local/bin` (override with `BIN_DIR`); `make norman-state` rebuilds only the binary, for example after a `git pull`. No prebuilt binary is shipped, so building it needs Go. Before its first `norman-state` call of a session the skill runs `norman/scripts/check-norman-state.sh`: when the binary is not on `PATH`, or was built before the last change to `tools/norman-state`, it prints the build command and the skill stops. A rebuild is not needed when a pull changed only the skill's markdown.
 
 | Command | Purpose |
 |---------|---------|
