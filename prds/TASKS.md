@@ -15,11 +15,12 @@
 | # | Task | PRD | Status | Notes |
 |---|------|-----|--------|-------|
 | 2.1 | Parse and write TASKS.md, TASKS-archive.md and config.md with byte-for-byte round trip and canonical defaults (FR-5) | [prd-lean-context.md](active/prd-lean-context.md) | DONE (2026-12-17) | Lossless line-based model, FindTask, config Validate, WriteFileAtomic; review MINOR |
-| 2.2 | status and next with --json, needs: dependencies resolved through the archive (FR-6) | [prd-lean-context.md](active/prd-lean-context.md) | ACTIVE | Started 2026-12-17; needs: 2.1 |
-| 2.3 | start N (ACTIVE, git mv backlog -> active, links) and block N --note (FR-7, FR-8, FR-12) | [prd-lean-context.md](active/prd-lean-context.md) | ACTIVE | Started 2026-12-17; needs: 2.1 |
+| 2.2 | status and next with --json, needs: dependencies resolved through the archive (FR-6) | [prd-lean-context.md](active/prd-lean-context.md) | DONE (2026-12-17) | status, next (--json); --dir = repo root after consolidation; review MINOR |
+| 2.3 | start N (ACTIVE, git mv backlog -> active, links) and block N --note (FR-7, FR-8, FR-12) | [prd-lean-context.md](active/prd-lean-context.md) | DONE (2026-12-17) | start, block; PRD move with rollback; review REJECT then fixed, MINOR |
 | 2.4 | done N: row update, PRD to done/, phase collapse into the archive, progress.md append, collapsed flag in JSON output (FR-9, FR-12) | [prd-lean-context.md](active/prd-lean-context.md) | TODO | needs: 2.3 |
-| 2.5 | add-phase (JSON on stdin) and import-prd (git mv research -> backlog) (FR-10) | [prd-lean-context.md](active/prd-lean-context.md) | ACTIVE | Started 2026-12-17; needs: 2.1 |
-| 2.6 | config-check, upgrade [--apply] and prune (FR-11) | [prd-lean-context.md](active/prd-lean-context.md) | ACTIVE | Started 2026-12-17; needs: 2.1 |
+| 2.5 | add-phase (JSON on stdin) and import-prd (git mv research -> backlog) (FR-10) | [prd-lean-context.md](active/prd-lean-context.md) | DONE (2026-12-17) | add-phase, import-prd; review MINOR |
+| 2.6 | config-check, upgrade [--apply] and prune (FR-11) | [prd-lean-context.md](active/prd-lean-context.md) | DONE (2026-12-17) | config-check, upgrade, prune; CollapsePhase reusable by 2.4; review MINOR |
+| 2.8 | Resolve gosec findings in tools/norman-state (G204/G702 on the shared git runner, 11x G703 path taint from --dir) per user decision; no suppression without approval | [prd-lean-context.md](active/prd-lean-context.md) | TODO | needs: 2.6 |
 | 2.7 | Makefile: build into ~/.local/bin on install and install-codex, remove on uninstall, report in status, make test runs every Go module (FR-13) | [prd-lean-context.md](active/prd-lean-context.md) | TODO | needs: 2.2, 2.3, 2.4, 2.5, 2.6 |
 
 ## Phase 3: Use the CLI in the references

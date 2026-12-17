@@ -1,0 +1,3 @@
+Phase 1: Old (collapsed)  3/3 done  todo=0 active=0 done=3 blocked=0 partial=0 unknown=0
+Phase 2: Current  1/6 done  todo=1 active=1 done=1 blocked=1 partial=1 unknown=1
+Total: 4/9 done  todo=1 active=1 done=4 blocked=1 partial=1 unknown=1

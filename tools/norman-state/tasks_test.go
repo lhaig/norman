@@ -178,3 +178,13 @@ func TestFindTaskAcrossArchive(t *testing.T) {
 		}
 	}
 }
+
+func TestRowsLinkingCleansBothSides(t *testing.T) {
+	f, err := ParseTasks([]byte("## Phase 1: X\n\n| # | Task | PRD | Status | Notes |\n|---|------|-----|--------|-------|\n| 1.1 | a | [p](backlog/./p.md) | TODO | |\n| 1.2 | b | [q](backlog/q.md) | TODO | |\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.RowsLinking("backlog//p.md"); len(got) != 1 || got[0].ID != "1.1" {
+		t.Fatalf("got %v", got)
+	}
+}

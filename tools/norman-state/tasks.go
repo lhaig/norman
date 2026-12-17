@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"path"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -257,3 +259,25 @@ func splitRow(line string) []string {
 
 func escapeCell(s string) string   { return strings.ReplaceAll(unescapeCell(s), "|", `\|`) }
 func unescapeCell(s string) string { return strings.ReplaceAll(s, `\|`, "|") }
+
+// SetPRD rewrites the PRD cell as a markdown link and rewrites this row's
+// line.
+func (r *Row) SetPRD(text, path string) {
+	r.cells[2] = escapeCell("[" + text + "](" + path + ")")
+	r.refresh()
+}
+
+// RowsLinking returns every row, in file order, whose PRD link points at path.
+// Both sides are compared as slash paths after path.Clean.
+func (f *TaskFile) RowsLinking(p string) []*Row {
+	want := path.Clean(filepath.ToSlash(p))
+	var rows []*Row
+	for _, p := range f.Phases {
+		for _, r := range p.Rows {
+			if r.PRDPath != "" && path.Clean(filepath.ToSlash(r.PRDPath)) == want {
+				rows = append(rows, r)
+			}
+		}
+	}
+	return rows
+}

@@ -1,0 +1,41 @@
+{
+  "phases": [
+    {
+      "number": 1,
+      "name": "Old",
+      "collapsed": true,
+      "counts": {
+        "ACTIVE": 0,
+        "BLOCKED": 0,
+        "DONE": 3,
+        "PARTIAL": 0,
+        "TODO": 0,
+        "UNKNOWN": 0
+      },
+      "total": 3
+    },
+    {
+      "number": 2,
+      "name": "Current",
+      "collapsed": false,
+      "counts": {
+        "ACTIVE": 1,
+        "BLOCKED": 1,
+        "DONE": 1,
+        "PARTIAL": 1,
+        "TODO": 1,
+        "UNKNOWN": 1
+      },
+      "total": 6
+    }
+  ],
+  "counts": {
+    "ACTIVE": 1,
+    "BLOCKED": 1,
+    "DONE": 4,
+    "PARTIAL": 1,
+    "TODO": 1,
+    "UNKNOWN": 1
+  },
+  "total": 9
+}

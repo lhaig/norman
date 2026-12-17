@@ -1,0 +1,156 @@
+{
+  "ready": [
+    {
+      "id": "2.3",
+      "phase": 2,
+      "phase_name": "Current",
+      "task": "needs done",
+      "prd_path": "active/p.md",
+      "status": "TODO",
+      "notes": "needs: 2.1",
+      "waiting_on": [],
+      "unresolved": []
+    },
+    {
+      "id": "2.4",
+      "phase": 2,
+      "phase_name": "Current",
+      "task": "needs archived",
+      "prd_path": "active/p.md",
+      "status": "TODO",
+      "notes": "needs: 1.2",
+      "waiting_on": [],
+      "unresolved": []
+    },
+    {
+      "id": "2.11",
+      "phase": 2,
+      "phase_name": "Current",
+      "task": "no needs",
+      "prd_path": "active/p.md",
+      "status": "TODO",
+      "notes": "",
+      "waiting_on": [],
+      "unresolved": []
+    }
+  ],
+  "resume": [
+    {
+      "id": "2.2",
+      "phase": 2,
+      "phase_name": "Current",
+      "task": "active row",
+      "prd_path": "active/p.md",
+      "status": "ACTIVE",
+      "notes": "",
+      "waiting_on": [],
+      "unresolved": []
+    }
+  ],
+  "blocked": [
+    {
+      "id": "2.9",
+      "phase": 2,
+      "phase_name": "Current",
+      "task": "blocked row",
+      "prd_path": "active/p.md",
+      "status": "BLOCKED",
+      "notes": "vendor",
+      "waiting_on": [],
+      "unresolved": []
+    }
+  ],
+  "waiting": [
+    {
+      "id": "2.5",
+      "phase": 2,
+      "phase_name": "Current",
+      "task": "needs todo",
+      "prd_path": "active/p.md",
+      "status": "TODO",
+      "notes": "needs: 2.6",
+      "waiting_on": [
+        "2.6"
+      ],
+      "unresolved": []
+    },
+    {
+      "id": "2.6",
+      "phase": 2,
+      "phase_name": "Current",
+      "task": "needs missing",
+      "prd_path": "active/p.md",
+      "status": "TODO",
+      "notes": "needs: 9.9",
+      "waiting_on": [],
+      "unresolved": [
+        "9.9"
+      ]
+    },
+    {
+      "id": "2.7",
+      "phase": 2,
+      "phase_name": "Current",
+      "task": "needs active and done",
+      "prd_path": "active/p.md",
+      "status": "TODO",
+      "notes": "needs: 2.1, 2.2",
+      "waiting_on": [
+        "2.2"
+      ],
+      "unresolved": []
+    },
+    {
+      "id": "2.8",
+      "phase": 2,
+      "phase_name": "Current",
+      "task": "partly missing",
+      "prd_path": "active/p.md",
+      "status": "TODO",
+      "notes": "needs: 2.1, 8.8",
+      "waiting_on": [],
+      "unresolved": [
+        "8.8"
+      ]
+    },
+    {
+      "id": "2.10",
+      "phase": 2,
+      "phase_name": "Current",
+      "task": "needs blocked",
+      "prd_path": "active/p.md",
+      "status": "TODO",
+      "notes": "needs: 2.9",
+      "waiting_on": [
+        "2.9"
+      ],
+      "unresolved": []
+    },
+    {
+      "id": "2.13",
+      "phase": 2,
+      "phase_name": "Current",
+      "task": "self dependency",
+      "prd_path": "active/p.md",
+      "status": "TODO",
+      "notes": "needs: 2.13",
+      "waiting_on": [
+        "2.13"
+      ],
+      "unresolved": []
+    }
+  ],
+  "other": [
+    {
+      "id": "2.12",
+      "phase": 2,
+      "phase_name": "Current",
+      "task": "partial row",
+      "prd_path": "active/p.md",
+      "status": "PARTIAL",
+      "notes": "",
+      "waiting_on": [],
+      "unresolved": []
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+Ready:
+  2.3  needs done
+  2.4  needs archived
+  2.11  no needs
+Resume:
+  2.2  active row
+Blocked:
+  2.9  blocked row (vendor)
+Waiting:
+  2.5  needs todo (waiting on 2.6)
+  2.6  needs missing (unresolved 9.9)
+  2.7  needs active and done (waiting on 2.2)
+  2.8  partly missing (unresolved 8.8)
+  2.10  needs blocked (waiting on 2.9)
+  2.13  self dependency (waiting on 2.13)
+Other:
+  2.12  partial row (PARTIAL)

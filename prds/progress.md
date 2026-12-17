@@ -36,3 +36,14 @@
 - Review MINOR, notes for 1.4/2.7: the unknown-agent log line still says "classifier returned" on the agentType path; make test now needs node on PATH; the help text for `test` is stale.
 - PATTERN: workflow - plain `node --check` rejects top-level return; parse-check Workflow scripts by stripping `export` and compiling with new AsyncFunction(...) without running them.
 - PATTERN: docs - keep a doc reference block and its source file in sync with an awk-extract + diff step in make test.
+
+## 2026-12-17 — 2.2, 2.3, 2.5, 2.6 norman-state commands — DONE (parallel batch + consolidation)
+
+- Ran as one isolated batch with golang-pro passed directly (no classify stage). 2.3 was REJECTED once in review (flag-order bug, re-read check placement) and fixed in the fix round; all four ended MINOR.
+- The four patches applied cleanly but did not build together (duplicate runCmd test helper) and carried four copies of repo/git discovery with different --dir meanings. A consolidation worker merged them into repo.go (gitRun is the only exec.Command; resolveRepo; gitMv; loadState; runReadCommand) and helpers_test.go; --dir now means the repo root for every command; LC_ALL=C on git. Also fixed review gaps: vacuous TestNextRealSnapshot assertion, added concurrent-change rollback test for start, path.Clean on both sides in RowsLinking, removed dead errUsage.
+- A #nosec G204 added by the 2.2 worker without user approval was removed.
+- Tests: go test -race ok, go vet clean, gofmt clean, make test ok. gosec: 13 findings, 0 nosec -- G204 + G702 on gitRun, and 11 G703 path-taint findings from --dir that appeared after consolidation (the parse helper now returns the flag value as a string, which the taint analysis follows). Tracked as 2.8.
+- Deviations kept on purpose: block keeps an existing needs: clause after the note and refuses DONE rows; CollapsePhase moves prose under a phase into the archive along with the table (2.4 must account for this); new sections from upgrade are appended at the end, not in schema order.
+- PATTERN: workflow - parallel tasks that each add a command duplicate repo discovery, git and test helpers; give the batch a shared repo.go and helpers_test.go up front.
+- PATTERN: go - gosec taint analysis (G702/G703) follows a flag value returned from a helper but not one written through a *string; do not reshape code to dodge it.
+- PATTERN: go - os.OpenRoot confines reads under a directory and is a real fix for G304/G703-style path findings.

@@ -25,27 +25,28 @@ type keySpec struct {
 	Default string
 	Kind    keyKind
 	Allowed []string
+	Comment string // one-line description written next to an added key
 }
 
 // schema lists every known key in file order. Project keys have no default.
 var schema = []keySpec{
-	{"Session Limits", "max_tasks_per_session", "15", kindPosInt, nil},
-	{"Session Limits", "warn_at_tasks", "12", kindPosInt, nil},
-	{"Project", "name", "", kindProject, nil},
-	{"Project", "repo", "", kindProject, nil},
-	{"Project", "created", "", kindProject, nil},
-	{"Commands (auto-detect from project)", "build", "", kindProject, nil},
-	{"Commands (auto-detect from project)", "test", "", kindProject, nil},
-	{"Commands (auto-detect from project)", "lint", "", kindProject, nil},
-	{"Subagent Defaults", "default_subagent", "general-purpose", kindFree, nil},
-	{"Model Strategy", "advisor_mode", "always", kindEnum, []string{"always", "auto", "never"}},
-	{"Model Strategy", "advisor_model", "opus", kindFree, nil},
-	{"Model Strategy", "default_model", "sonnet", kindFree, nil},
-	{"Model Strategy", "quick_model", "haiku", kindFree, nil},
-	{"Model Strategy", "progress_compress_after", "10", kindPosInt, nil},
-	{"Model Strategy", "verify_rigor", "single", kindEnum, []string{"single", "adversarial"}},
-	{"Model Strategy", "security_max_reqs_per_prd", "8", kindPosInt, nil},
-	{"Cleanup", "sweep_mode", "offer", kindEnum, []string{"off", "offer", "auto"}},
+	{"Session Limits", "max_tasks_per_session", "15", kindPosInt, nil, "positive integer - tasks per session before stopping"},
+	{"Session Limits", "warn_at_tasks", "12", kindPosInt, nil, "positive integer below max_tasks_per_session - warn at this count"},
+	{"Project", "name", "", kindProject, nil, ""},
+	{"Project", "repo", "", kindProject, nil, ""},
+	{"Project", "created", "", kindProject, nil, ""},
+	{"Commands (auto-detect from project)", "build", "", kindProject, nil, ""},
+	{"Commands (auto-detect from project)", "test", "", kindProject, nil, ""},
+	{"Commands (auto-detect from project)", "lint", "", kindProject, nil, ""},
+	{"Subagent Defaults", "default_subagent", "general-purpose", kindFree, nil, "any valid subagent type"},
+	{"Model Strategy", "advisor_mode", "always", kindEnum, []string{"always", "auto", "never"}, "always | auto | never - controls advisory review"},
+	{"Model Strategy", "advisor_model", "opus", kindFree, nil, "any valid model"},
+	{"Model Strategy", "default_model", "sonnet", kindFree, nil, "any valid model"},
+	{"Model Strategy", "quick_model", "haiku", kindFree, nil, "any valid model"},
+	{"Model Strategy", "progress_compress_after", "10", kindPosInt, nil, "positive integer - compress progress.md after this many entries"},
+	{"Model Strategy", "verify_rigor", "single", kindEnum, []string{"single", "adversarial"}, "single | adversarial - Mode 5 verification depth"},
+	{"Model Strategy", "security_max_reqs_per_prd", "8", kindPosInt, nil, "positive integer - Mode 10 requirements verified per PRD; extras are logged"},
+	{"Cleanup", "sweep_mode", "offer", kindEnum, []string{"off", "offer", "auto"}, "off | offer | auto - post-phase sweep (Mode 9)"},
 }
 
 func specFor(key string) (keySpec, bool) {
@@ -172,6 +173,17 @@ func (c *Config) Int(key string) int {
 // keeping its trailing comment. Otherwise it adds "key: value" after the last
 // line of section, or at the end of the file under a new "## section".
 func (c *Config) Set(section, key, value string) {
+	c.set(section, key, value, "")
+}
+
+// AddWithComment is Set for a key that may be new: when the key is absent it
+// is added as "key: value  # comment". An existing key is updated exactly as
+// Set does and its own trailing comment is kept.
+func (c *Config) AddWithComment(section, key, value, comment string) {
+	c.set(section, key, value, comment)
+}
+
+func (c *Config) set(section, key, value, comment string) {
 	for _, e := range c.Entries() {
 		if e.Key == key {
 			e.Value = value
@@ -179,18 +191,16 @@ func (c *Config) Set(section, key, value string) {
 			return
 		}
 	}
-	e := &ConfigEntry{Section: section, Key: key, Value: value}
+	e := &ConfigEntry{Section: section, Key: key, Value: value, Comment: comment}
 	e.raw = key + ": " + value
+	if comment != "" {
+		e.tail = "  # " + comment
+		e.raw += e.tail
+	}
 	nl := configLine{text: e.raw, entry: e}
 
-	last := -1 // index of the last entry line in section
-	for i, l := range c.lines {
-		if l.entry != nil && l.entry.Section == section {
-			last = i
-		}
-	}
-	if last >= 0 {
-		c.lines = slices.Insert(c.lines, last+1, nl)
+	if at := c.insertPoint(section); at >= 0 {
+		c.lines = slices.Insert(c.lines, at, nl)
 		return
 	}
 	if len(c.lines) > 0 && c.lines[len(c.lines)-1].text != "" {
@@ -198,6 +208,44 @@ func (c *Config) Set(section, key, value string) {
 	}
 	c.lines = append(c.lines, configLine{text: "## " + section}, nl)
 	c.finalNewline = true
+}
+
+// insertPoint returns the line index at which a new key of section goes, or -1
+// when the section heading does not exist. A section with entries takes the
+// key after its last entry; a section with a heading but no entries takes it
+// after the last non-blank line of that section. Section names match exactly.
+func (c *Config) insertPoint(section string) int {
+	last := -1 // index of the last entry line in section
+	for i, l := range c.lines {
+		if l.entry != nil && l.entry.Section == section {
+			last = i
+		}
+	}
+	if last >= 0 {
+		return last + 1
+	}
+	head := -1
+	for i, l := range c.lines {
+		t := strings.TrimSpace(l.text)
+		if l.entry == nil && strings.HasPrefix(t, "## ") && strings.TrimSpace(strings.TrimPrefix(t, "## ")) == section {
+			head = i
+			break
+		}
+	}
+	if head < 0 {
+		return -1
+	}
+	at := head + 1
+	for i := head + 1; i < len(c.lines); i++ {
+		t := strings.TrimSpace(c.lines[i].text)
+		if strings.HasPrefix(t, "## ") {
+			break
+		}
+		if t != "" {
+			at = i + 1
+		}
+	}
+	return at
 }
 
 // Bytes renders the config. Unchanged lines are emitted exactly as read.
