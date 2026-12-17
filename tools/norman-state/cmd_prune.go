@@ -8,7 +8,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -68,14 +67,15 @@ func (l *phaseList) Set(v string) error {
 func runPrune(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	var apply bool
 	var only phaseList
-	prds, asJSON, code := maintSetup("prune", args, stderr, func(fs *flag.FlagSet) {
+	sd, asJSON, code := maintSetup("prune", args, stderr, func(fs *flag.FlagSet) {
 		fs.BoolVar(&apply, "apply", false, "write the changes")
 		fs.Var(&only, "phase", "phase number to collapse (repeatable or comma list; default all eligible)")
 	})
 	if code >= 0 {
 		return code
 	}
-	res, err := prune(prds, only, apply, pruneNow().Format("2006-01-02"))
+	defer sd.Close()
+	res, err := prune(sd.r, only, apply, pruneNow().Format("2006-01-02"))
 	if err != nil {
 		fmt.Fprintf(stderr, "prune: %v\n", err)
 		return 1
@@ -100,18 +100,17 @@ func runPrune(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// prune implements Mode 6 steps 1-3 for the prds directory. Both new files
+// prune implements Mode 6 steps 1-3 for the prds directory root r. Both new files
 // are built and validated in memory before either is written.
-func prune(prds string, only []int, apply bool, today string) (pruneResult, error) {
+func prune(r *os.Root, only []int, apply bool, today string) (pruneResult, error) {
 	res := pruneResult{Phases: []prunePhase{}, Collapsed: []prunePhase{}}
-	tasksPath := filepath.Join(prds, "TASKS.md")
-	archivePath := filepath.Join(prds, "TASKS-archive.md")
+	const tasksPath, archivePath = "TASKS.md", "TASKS-archive.md"
 
-	tasksOrig, err := maintRead(tasksPath)
+	tasksOrig, err := r.ReadFile(tasksPath)
 	if err != nil {
 		return res, fmt.Errorf("read TASKS.md: %w", err)
 	}
-	archiveOrig, err := maintRead(archivePath)
+	archiveOrig, err := r.ReadFile(archivePath)
 	archiveExisted := err == nil
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return res, fmt.Errorf("read TASKS-archive.md: %w", err)
@@ -154,24 +153,24 @@ func prune(prds string, only []int, apply bool, today string) (pruneResult, erro
 	}
 
 	// WriteFileAtomic does not lock, so refuse if either file moved on.
-	if cur, err := maintRead(tasksPath); err != nil || !bytes.Equal(cur, tasksOrig) {
+	if cur, err := r.ReadFile(tasksPath); err != nil || !bytes.Equal(cur, tasksOrig) {
 		return res, errors.New("TASKS.md changed while pruning; nothing written")
 	}
-	cur, err := maintRead(archivePath)
+	cur, err := r.ReadFile(archivePath)
 	if archiveExisted && (err != nil || !bytes.Equal(cur, archiveOrig)) ||
 		!archiveExisted && !errors.Is(err, fs.ErrNotExist) {
 		return res, errors.New("TASKS-archive.md changed while pruning; nothing written")
 	}
 
-	if err := SaveTasks(archivePath, archive); err != nil {
+	if err := SaveTasks(r, archivePath, archive); err != nil {
 		return res, fmt.Errorf("write TASKS-archive.md: %w", err)
 	}
-	if err := SaveTasks(tasksPath, tasks); err != nil {
+	if err := SaveTasks(r, tasksPath, tasks); err != nil {
 		var rerr error
 		if archiveExisted {
-			rerr = WriteFileAtomic(archivePath, archiveOrig, 0o644)
+			rerr = WriteFileAtomic(r, archivePath, archiveOrig, 0o644)
 		} else {
-			rerr = os.Remove(archivePath)
+			rerr = r.Remove(archivePath)
 		}
 		if rerr != nil {
 			return res, fmt.Errorf("write TASKS.md: %w; also failed to restore TASKS-archive.md: %v", err, rerr)

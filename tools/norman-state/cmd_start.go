@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -64,6 +65,7 @@ func doStart(o *stateOpts) (stateResult, error) {
 	if err != nil {
 		return stateResult{}, err
 	}
+	defer s.Close()
 	switch row.Kind {
 	case StatusTodo, StatusBlocked, StatusPartial:
 	default:
@@ -78,8 +80,18 @@ func doStart(o *stateOpts) (stateResult, error) {
 				return stateResult{}, fmt.Errorf("PRD link %q must name a file directly under backlog/", row.PRDPath)
 			}
 			oldRel, newRel = clean, "active/"+path.Base(clean)
-			if _, err := os.Lstat(filepath.Join(filepath.Dir(s.path), filepath.FromSlash(newRel))); err == nil {
+			// The root checks refuse a backlog/ or active/ that is a symlink
+			// leaving prds/. git mv below works by absolute path outside the
+			// root, so these checks are advisory against a symlink swapped in
+			// after them.
+			if _, err := s.r.Lstat(newRel); err == nil {
 				return stateResult{}, fmt.Errorf("%s already exists; refusing to overwrite it", newRel)
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return stateResult{}, fmt.Errorf("%s: %w", newRel, err)
+			}
+			// A missing source is left to git mv to report.
+			if _, err := s.r.Lstat(oldRel); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return stateResult{}, fmt.Errorf("%s: %w", oldRel, err)
 			}
 		}
 	}
@@ -94,20 +106,20 @@ func doStart(o *stateOpts) (stateResult, error) {
 	if err := s.unchanged(); err != nil {
 		return stateResult{}, err
 	}
-	prds := filepath.Dir(s.path)
+	prds := s.Prds
 	if oldRel != "" {
-		if err := gitMv(s.root, filepath.Join(prds, filepath.FromSlash(oldRel)), filepath.Join(prds, filepath.FromSlash(newRel))); err != nil {
+		if err := gitMv(s.Root, filepath.Join(prds, filepath.FromSlash(oldRel)), filepath.Join(prds, filepath.FromSlash(newRel))); err != nil {
 			return stateResult{}, err
 		}
 	}
 	// Re-check right before writing; any failure from here undoes the move.
 	err = s.unchanged()
 	if err == nil {
-		err = SaveTasks(s.path, s.file)
+		err = SaveTasks(s.r, tasksName, s.file)
 	}
 	if err != nil {
 		if oldRel != "" {
-			if rerr := gitMv(s.root, filepath.Join(prds, filepath.FromSlash(newRel)), filepath.Join(prds, filepath.FromSlash(oldRel))); rerr != nil {
+			if rerr := gitMv(s.Root, filepath.Join(prds, filepath.FromSlash(newRel)), filepath.Join(prds, filepath.FromSlash(oldRel))); rerr != nil {
 				return stateResult{}, fmt.Errorf("%w; moving the PRD back also failed: %v", err, rerr)
 			}
 		}

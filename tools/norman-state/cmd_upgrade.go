@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"path/filepath"
 	"slices"
 	"strconv"
 )
@@ -126,19 +125,20 @@ func buildUpgradePlan(c *Config) upgradePlan {
 
 func runUpgrade(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	var apply, fixInvalid bool
-	prds, asJSON, code := maintSetup("upgrade", args, stderr, func(fs *flag.FlagSet) {
+	sd, asJSON, code := maintSetup("upgrade", args, stderr, func(fs *flag.FlagSet) {
 		fs.BoolVar(&apply, "apply", false, "write the changes")
 		fs.BoolVar(&fixInvalid, "fix-invalid", false, "with --apply, also correct invalid values")
 	})
 	if code >= 0 {
 		return code
 	}
+	defer sd.Close()
 	if fixInvalid && !apply {
 		fmt.Fprintln(stderr, "upgrade: --fix-invalid requires --apply")
 		return 2
 	}
-	path := filepath.Join(prds, "config.md")
-	orig, err := maintRead(path)
+	const path = "config.md"
+	orig, err := sd.r.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		fmt.Fprintln(stderr, "upgrade: prds/config.md not found; run norman plan/import")
 		return 1
@@ -166,12 +166,12 @@ func runUpgrade(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		}
 		if out := cfg.Bytes(); !bytes.Equal(out, orig) {
 			// WriteFileAtomic does not lock, so refuse if the file moved on.
-			now, err := maintRead(path)
+			now, err := sd.r.ReadFile(path)
 			if err != nil || !bytes.Equal(now, orig) {
 				fmt.Fprintln(stderr, "upgrade: prds/config.md changed while upgrading; nothing written")
 				return 1
 			}
-			if err := SaveConfig(path, cfg); err != nil {
+			if err := SaveConfig(sd.r, path, cfg); err != nil {
 				fmt.Fprintf(stderr, "upgrade: %v\n", err)
 				return 1
 			}

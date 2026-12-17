@@ -111,7 +111,7 @@ func TestPruneApply(t *testing.T) {
 	if got := readPrds(t, dir, "TASKS-archive.md"); got != wantArchive {
 		t.Errorf("archive:\n%s\nwant:\n%s", got, wantArchive)
 	}
-	tf, err := LoadTasks(filepath.Join(dir, "prds", "TASKS.md"))
+	tf, err := LoadTasks(openRoot(t, filepath.Join(dir, "prds")), "TASKS.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,14 +137,14 @@ func TestPruneApplyAllCreatesArchive(t *testing.T) {
 	if !strings.HasPrefix(arch, "# Tasks Archive\n\n## Phase 1: Foundation\n") || !strings.Contains(arch, "\n\n## Phase 3: Also done\n") {
 		t.Errorf("archive:\n%s", arch)
 	}
-	tf, err := LoadTasks(filepath.Join(dir, "prds", "TASKS.md"))
+	tf, err := LoadTasks(openRoot(t, filepath.Join(dir, "prds")), "TASKS.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if p := tf.phaseByNumber(3); !p.Collapsed || p.CollapsedDate != "2026-12-17" || p.CollapsedCount != 1 {
 		t.Errorf("phase 3 = %+v", p)
 	}
-	af, err := LoadTasks(filepath.Join(dir, "prds", "TASKS-archive.md"))
+	af, err := LoadTasks(openRoot(t, filepath.Join(dir, "prds")), "TASKS-archive.md")
 	if err != nil || af.Row("1.2") == nil || af.Row("3.1") == nil {
 		t.Errorf("archive rows missing: %v", err)
 	}
@@ -203,12 +203,12 @@ func TestPruneRestoresArchiveWhenTasksWriteFails(t *testing.T) {
 		dir := maintRepo(t, files)
 		calls := 0
 		old := renameFile
-		renameFile = func(a, b string) error {
+		renameFile = func(r *os.Root, a, b string) error {
 			calls++
 			if calls == 2 { // the TASKS.md rename
 				return errors.New("injected")
 			}
-			return old(a, b)
+			return old(r, a, b)
 		}
 		code, _, errOut := maintRun(t, "prune", "--dir", dir, "--apply")
 		renameFile = old

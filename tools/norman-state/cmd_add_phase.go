@@ -36,19 +36,19 @@ type newTaskItem struct {
 }
 
 // phaseRepoDir parses the --dir flag shared by add-phase and import-prd and
-// resolves the repository root. It prints the problem and returns ok false on
-// failure.
-func phaseRepoDir(name string, args []string, stderr io.Writer) (root string, rest []string, ok bool) {
+// opens the repository's prds directory (the caller must Close it). It prints
+// the problem and returns ok false on failure.
+func phaseRepoDir(name string, args []string, stderr io.Writer) (sd *stateDir, rest []string, ok bool) {
 	dir, fset, err := parseDirFlags(name, args, stderr, nil)
 	if err != nil {
-		return "", nil, false
+		return nil, nil, false
 	}
-	root, _, err = resolveRepo(dir)
+	sd, err = resolveRepo(dir)
 	if err != nil {
 		failer(name, stderr)(err)
-		return "", nil, false
+		return nil, nil, false
 	}
-	return root, fset.Args(), true
+	return sd, fset.Args(), true
 }
 
 func hasControl(s string) bool {
@@ -56,7 +56,7 @@ func hasControl(s string) bool {
 }
 
 // validatePhaseInput checks the decoded input and trims names and tasks.
-func validatePhaseInput(in *newPhaseInput, prdsDir string) error {
+func validatePhaseInput(in *newPhaseInput, r *os.Root) error {
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Name == "" {
 		return errors.New("name is required")
@@ -81,7 +81,7 @@ func validatePhaseInput(in *newPhaseInput, prdsDir string) error {
 			return fmt.Errorf("task %d: task and notes must not contain control characters", i+1)
 		}
 		if t.PRD != "" {
-			if err := validatePRDPath(t.PRD, prdsDir); err != nil {
+			if err := validatePRDPath(t.PRD, r); err != nil {
 				return fmt.Errorf("task %d: %w", i+1, err)
 			}
 		}
@@ -91,7 +91,7 @@ func validatePhaseInput(in *newPhaseInput, prdsDir string) error {
 
 // validatePRDPath requires a clean relative path of the form folder/file
 // under prds/, naming an existing regular file.
-func validatePRDPath(p, prdsDir string) error {
+func validatePRDPath(p string, r *os.Root) error {
 	if filepath.IsAbs(p) || filepath.Clean(p) != p || strings.Contains(p, "..") {
 		return fmt.Errorf("prd %q must be a clean relative path such as backlog/x.md", p)
 	}
@@ -108,7 +108,7 @@ func validatePRDPath(p, prdsDir string) error {
 	if !known || !strings.Contains(p, "/") {
 		return fmt.Errorf("prd %q must start with research/, backlog/, active/ or done/ (relative to prds/)", p)
 	}
-	info, err := os.Stat(filepath.Join(prdsDir, filepath.FromSlash(p)))
+	info, err := r.Stat(p)
 	if err != nil || !info.Mode().IsRegular() {
 		return fmt.Errorf("prd %q does not exist under prds/", p)
 	}
@@ -116,13 +116,8 @@ func validatePRDPath(p, prdsDir string) error {
 }
 
 // loadOptionalTasks parses a task file; a missing file yields nil data.
-func loadOptionalTasks(prdsDir, name string) (data []byte, tf *TaskFile, err error) {
-	root, err := os.OpenRoot(prdsDir)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer root.Close()
-	data, err = root.ReadFile(name)
+func loadOptionalTasks(r *os.Root, name string) (data []byte, tf *TaskFile, err error) {
+	data, err = r.ReadFile(name)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, &TaskFile{}, nil
 	}
@@ -153,10 +148,11 @@ func RenderPhase(n int, name string, items []newTaskItem) string {
 
 func runAddPhase(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fail := failer("add-phase", stderr)
-	dir, rest, ok := phaseRepoDir("add-phase", args, stderr)
+	sd, rest, ok := phaseRepoDir("add-phase", args, stderr)
 	if !ok {
 		return 1
 	}
+	defer sd.Close()
 	if len(rest) != 0 {
 		return fail(errors.New("unexpected arguments; the phase is read as JSON on stdin"))
 	}
@@ -169,17 +165,15 @@ func runAddPhase(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err := dec.Decode(&struct{}{}); err != io.EOF {
 		return fail(errors.New("invalid JSON input: trailing data after the object"))
 	}
-	prdsDir := filepath.Join(dir, "prds")
-	if err := validatePhaseInput(&in, prdsDir); err != nil {
+	if err := validatePhaseInput(&in, sd.r); err != nil {
 		return fail(err)
 	}
 
-	tasksPath := filepath.Join(prdsDir, "TASKS.md")
-	existing, tf, err := loadOptionalTasks(prdsDir, "TASKS.md")
+	existing, tf, err := loadOptionalTasks(sd.r, "TASKS.md")
 	if err != nil {
 		return fail(err)
 	}
-	_, archive, err := loadOptionalTasks(prdsDir, "TASKS-archive.md")
+	_, archive, err := loadOptionalTasks(sd.r, "TASKS-archive.md")
 	if err != nil {
 		return fail(err)
 	}
@@ -203,7 +197,7 @@ func runAddPhase(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	if err := WriteFileAtomic(tasksPath, out.Bytes(), 0o644); err != nil {
+	if err := WriteFileAtomic(sd.r, "TASKS.md", out.Bytes(), 0o644); err != nil {
 		return fail(err)
 	}
 	res, err := json.Marshal(struct {

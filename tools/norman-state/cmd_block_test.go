@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 )
@@ -76,7 +77,7 @@ func TestBlockWriteFailureLeavesFileUntouched(t *testing.T) {
 	dir := newRepo(t)
 	before := readTasks(t, dir)
 	orig := renameFile
-	renameFile = func(string, string) error { return errors.New("injected") }
+	renameFile = func(*os.Root, string, string) error { return errors.New("injected") }
 	t.Cleanup(func() { renameFile = orig })
 	if code, _, _ := runCmd("block", "--dir", dir, "--note", "x", "1.1"); code != 1 {
 		t.Errorf("code %d, want 1", code)

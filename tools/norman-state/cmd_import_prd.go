@@ -35,10 +35,11 @@ func researchFileName(arg string) (string, error) {
 
 func runImportPrd(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	fail := failer("import-prd", stderr)
-	dir, rest, ok := phaseRepoDir("import-prd", args, stderr)
+	sd, rest, ok := phaseRepoDir("import-prd", args, stderr)
 	if !ok {
 		return 1
 	}
+	defer sd.Close()
 	if len(rest) != 1 {
 		return fail(errors.New("usage: import-prd [--dir DIR] PATH"))
 	}
@@ -46,19 +47,27 @@ func runImportPrd(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	from := filepath.Join(dir, "prds", "research", name)
-	to := filepath.Join(dir, "prds", "backlog", name)
-	info, err := os.Lstat(from)
+	// The root checks below refuse a research/ or backlog/ that is a symlink
+	// leaving prds/. git then moves by absolute path outside the root, so
+	// the checks are advisory against a symlink swapped in after them.
+	info, err := sd.r.Lstat("research/" + name)
 	if err != nil || !info.Mode().IsRegular() {
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fail(fmt.Errorf("prds/research/%s: %w", name, err))
+		}
 		return fail(fmt.Errorf("prds/research/%s is not a regular file", name))
 	}
-	if _, err := os.Lstat(to); err == nil {
+	if _, err := sd.r.Lstat("backlog/" + name); err == nil {
 		return fail(fmt.Errorf("prds/backlog/%s already exists", name))
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fail(fmt.Errorf("prds/backlog/%s: %w", name, err))
 	}
-	if err := os.MkdirAll(filepath.Dir(to), 0o750); err != nil {
+	if err := sd.r.MkdirAll("backlog", 0o750); err != nil {
 		return fail(err)
 	}
-	if err := gitMv(dir, from, to); err != nil {
+	from := filepath.Join(sd.Prds, "research", name)
+	to := filepath.Join(sd.Prds, "backlog", name)
+	if err := gitMv(sd.Root, from, to); err != nil {
 		msg := err.Error()
 		if strings.Contains(msg, "not under version control") {
 			msg += " (the PRD is untracked: git add it first, or move it with a plain mv)"

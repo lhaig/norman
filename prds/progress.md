@@ -47,3 +47,17 @@
 - PATTERN: workflow - parallel tasks that each add a command duplicate repo discovery, git and test helpers; give the batch a shared repo.go and helpers_test.go up front.
 - PATTERN: go - gosec taint analysis (G702/G703) follows a flag value returned from a helper but not one written through a *string; do not reshape code to dodge it.
 - PATTERN: go - os.OpenRoot confines reads under a directory and is a real fix for G304/G703-style path findings.
+
+## 2026-12-17 — 1.3 verify and secure scripts as saved files — DONE
+
+- Files: norman/workflows/norman-verify.js (assembled from the Mode 5 fragments: one `const A`, adversarial when `A.verifyRigor === 'adversarial'`, anything else runs single), norman/workflows/norman-secure.js (byte-identical to the Mode 10 block). make test parses all three; a broken copy fails it.
+- Review MINOR. For 1.4: (a) pre-existing bug in secure's edgecases lens: `ask` is single-quoted and contains `${A.states}`, so it is never interpolated -- needs backticks, fix in file and doc together; (b) document the verify rigor selection rule (unknown values fall back to single silently).
+
+## 2026-12-17 — 2.8 gosec findings — DONE
+
+- User decision: os.Root for state-file I/O plus exactly one `#nosec G204 G702` with a reason on gitRun.
+- Files: repo.go (stateDir holding an *os.Root at prds/; resolveRepo resolves --dir through `git rev-parse --show-toplevel` and opens prds/ from git's answer), atomicfile.go (WriteFileAtomic on an *os.Root, O_EXCL random temp names, symlink resolution confined to the root), all commands threaded through it; escape_test.go.
+- Orchestrator follow-up: the last finding (G703 on os.Stat of the raw --dir) was removed by dropping the redundant stat -- git's chdir already fails on a missing dir; gitRun now returns the underlying error when git never ran, and resolveRepo maps ErrNotExist/ENOTDIR to "directory X does not exist". Renamed a misnamed escape test (it exercises block).
+- Tests: go test -race ok, go vet ok, gofmt clean, make test ok; gosec Issues 0, Nosec 1.
+- Accepted limitation (in code comments): the Lstat checks before `git mv` are advisory; a symlink swapped in between is not prevented, since git mv acts by path.
+- PATTERN: go - a value check that duplicates what the next syscall already does (stat before chdir) is just extra taint surface; let the real operation fail and map its error.

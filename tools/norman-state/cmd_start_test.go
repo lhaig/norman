@@ -239,7 +239,7 @@ func TestStartWriteFailureMovesPRDBack(t *testing.T) {
 	dir := newRepo(t)
 	before, status := readTasks(t, dir), git(t, dir, "status", "--porcelain")
 	orig := renameFile
-	renameFile = func(string, string) error { return errors.New("injected") }
+	renameFile = func(*os.Root, string, string) error { return errors.New("injected") }
 	t.Cleanup(func() { renameFile = orig })
 
 	code, _, errs := runCmd("start", "--dir", dir, "1.1")
@@ -268,7 +268,7 @@ func TestStartConcurrentTasksChangePreserved(t *testing.T) {
 	concurrent := before + "\n<!-- edited by someone else -->\n"
 	orig := renameFile
 	// TASKS.md changes after the PRD move and before the write lands.
-	renameFile = func(string, string) error {
+	renameFile = func(*os.Root, string, string) error {
 		if err := os.WriteFile(path, []byte(concurrent), 0o600); err != nil {
 			t.Error(err)
 		}

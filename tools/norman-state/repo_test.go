@@ -59,12 +59,16 @@ func TestResolveRepo(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			root, prds, err := resolveRepo(tt.dir)
+			sd, err := resolveRepo(tt.dir)
 			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer sd.Close()
 				want, _ := filepath.EvalSymlinks(good)
-				gotReal, _ := filepath.EvalSymlinks(root)
-				if err != nil || gotReal != want || prds != filepath.Join(root, "prds") {
-					t.Fatalf("got %q %q, %v", root, prds, err)
+				gotReal, _ := filepath.EvalSymlinks(sd.Root)
+				if gotReal != want || sd.Prds != filepath.Join(sd.Root, "prds") {
+					t.Fatalf("got %q %q", sd.Root, sd.Prds)
 				}
 				return
 			}
@@ -78,10 +82,12 @@ func TestResolveRepo(t *testing.T) {
 func TestResolveRepoDefault(t *testing.T) {
 	root := makeRepo(t, "# Tasks\n", "")
 	t.Chdir(filepath.Join(root, "prds"))
-	got, _, err := resolveRepo("")
+	sd, err := resolveRepo("")
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer sd.Close()
+	got := sd.Root
 	// TempDir may sit behind a symlink (macOS /private), so compare real paths.
 	want, _ := filepath.EvalSymlinks(root)
 	gotReal, _ := filepath.EvalSymlinks(got)
@@ -90,7 +96,7 @@ func TestResolveRepoDefault(t *testing.T) {
 	}
 
 	t.Chdir(t.TempDir())
-	if _, _, err := resolveRepo(""); err == nil {
+	if _, err := resolveRepo(""); err == nil {
 		t.Fatal("expected error outside a git work tree")
 	}
 }
@@ -109,7 +115,12 @@ func TestLoadState(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			root := makeRepo(t, "# Tasks\n", tt.archive)
-			tasks, archive, err := loadState(filepath.Join(root, "prds"))
+			sd, rerr := resolveRepo(root)
+			if rerr != nil {
+				t.Fatal(rerr)
+			}
+			defer sd.Close()
+			tasks, archive, err := loadState(sd)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}

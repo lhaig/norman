@@ -49,6 +49,7 @@ func doBlock(o *stateOpts, note string) (stateResult, error) {
 	if err != nil {
 		return stateResult{}, err
 	}
+	defer s.Close()
 	if row.Kind == StatusDone {
 		return stateResult{}, fmt.Errorf("task %s is already %s", o.id, row.Status)
 	}
@@ -57,7 +58,7 @@ func doBlock(o *stateOpts, note string) (stateResult, error) {
 	if err := s.unchanged(); err != nil {
 		return stateResult{}, err
 	}
-	if err := SaveTasks(s.path, s.file); err != nil {
+	if err := SaveTasks(s.r, tasksName, s.file); err != nil {
 		return stateResult{}, err
 	}
 	return stateResult{ID: row.ID, Status: row.Status, PRDPath: row.PRDPath}, nil

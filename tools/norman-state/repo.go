@@ -7,11 +7,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -23,6 +25,7 @@ var dateRe = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
 // LC_ALL=C keeps git's messages independent of the user's locale. On failure
 // the error text is git's standard error.
 func gitRun(dir string, args ...string) (string, error) {
+	// #nosec G204 G702 -- fixed git binary, argument vector, no shell; arguments are subcommands and repo-relative or repo-resolved paths
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
@@ -30,11 +33,12 @@ func gitRun(dir string, args ...string) (string, error) {
 	cmd.Stdout = &out
 	cmd.Stderr = &errBuf
 	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(errBuf.String())
-		if msg == "" {
-			msg = err.Error()
+		if msg := strings.TrimSpace(errBuf.String()); msg != "" {
+			return "", errors.New(msg)
 		}
-		return "", errors.New(msg)
+		// No stderr: git never ran, e.g. cmd.Dir does not exist. Keep the
+		// cause so callers can test it with errors.Is.
+		return "", err
 	}
 	return strings.TrimSpace(out.String()), nil
 }
@@ -68,26 +72,43 @@ func failer(name string, stderr io.Writer) func(error) int {
 	}
 }
 
+// stateDir is an open prds/ directory. Every read and write of a state file
+// goes through r, an os.Root, so a name that is absolute, contains "..", or
+// passes through a symlink that leaves prds/ is refused instead of followed.
+// Names given to r are relative to prds/ and slash separated.
+type stateDir struct {
+	Root string // git work tree top level
+	Prds string // absolute path of prds/ (used for messages and for git)
+	r    *os.Root
+}
+
+// Close releases the directory handle.
+func (sd *stateDir) Close() error { return sd.r.Close() }
+
 // resolveRepo finds the top level of the git work tree for dir (the current
-// directory when dir is empty) and returns it with its prds directory. It
-// fails when dir does not exist, is outside a work tree, or the repository
-// has no prds/ directory.
-func resolveRepo(dir string) (root, prds string, err error) {
+// directory when dir is empty) and opens its prds directory. Everything after
+// the top level is found works from git's answer, not from dir. It fails when
+// dir does not exist, is outside a work tree, or the repository has no prds/
+// directory. The caller must Close the result.
+func resolveRepo(dir string) (*stateDir, error) {
 	if dir == "" {
 		dir = "."
-	} else if info, serr := os.Stat(dir); serr != nil || !info.IsDir() {
-		return "", "", fmt.Errorf("directory %s does not exist", dir)
 	}
-	root, err = gitRun(dir, "rev-parse", "--show-toplevel")
+	// git runs with dir as its working directory, so a missing or non-directory
+	// dir fails here; no separate stat of the raw flag value is needed.
+	root, err := gitRun(dir, "rev-parse", "--show-toplevel")
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return nil, fmt.Errorf("directory %s does not exist", dir)
+	}
 	if err != nil {
-		return "", "", fmt.Errorf("%s is not inside a git work tree: %w", dir, err)
+		return nil, fmt.Errorf("%s is not inside a git work tree: %w", dir, err)
 	}
-	prds = filepath.Join(root, "prds")
-	info, err := os.Stat(prds)
-	if err != nil || !info.IsDir() {
-		return "", "", fmt.Errorf("no prds/ directory in %s", root)
+	prds := filepath.Join(root, "prds")
+	r, err := os.OpenRoot(prds)
+	if err != nil {
+		return nil, fmt.Errorf("no prds/ directory in %s", root)
 	}
-	return root, prds, nil
+	return &stateDir{Root: root, Prds: prds, r: r}, nil
 }
 
 // gitMv runs "git mv from to" in the work tree at root, so the index follows
@@ -102,18 +123,18 @@ func gitMv(root, from, to string) error {
 	return nil
 }
 
-// loadState loads TASKS.md and TASKS-archive.md from prdsDir. A missing
+// loadState loads TASKS.md and TASKS-archive.md from sd. A missing
 // archive yields a nil archive; a missing TASKS.md or a malformed file is an
 // error.
-func loadState(prdsDir string) (tasks, archive *TaskFile, err error) {
-	tasks, err = LoadTasks(filepath.Join(prdsDir, "TASKS.md"))
+func loadState(sd *stateDir) (tasks, archive *TaskFile, err error) {
+	tasks, err = LoadTasks(sd.r, "TASKS.md")
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil, fmt.Errorf("no TASKS.md in %s", prdsDir)
+		return nil, nil, fmt.Errorf("no TASKS.md in %s", sd.Prds)
 	}
 	if err != nil {
 		return nil, nil, err
 	}
-	archive, err = LoadTasks(filepath.Join(prdsDir, "TASKS-archive.md"))
+	archive, err = LoadTasks(sd.r, "TASKS-archive.md")
 	if errors.Is(err, os.ErrNotExist) {
 		return tasks, nil, nil
 	}
@@ -142,10 +163,11 @@ func runReadCommand(name string, args []string, stdout, stderr io.Writer,
 		fmt.Fprintf(stderr, "norman-state %s: unexpected argument %q\n", name, fset.Arg(0))
 		return 2
 	}
-	_, prdsDir, err := resolveRepo(dir)
+	sd, err := resolveRepo(dir)
 	if err == nil {
+		defer sd.Close()
 		var tasks, archive *TaskFile
-		if tasks, archive, err = loadState(prdsDir); err == nil {
+		if tasks, archive, err = loadState(sd); err == nil {
 			err = render(tasks, archive, *asJSON, stdout)
 		}
 	}
@@ -219,29 +241,34 @@ func (o *stateOpts) finish(pos []string) error {
 	return nil
 }
 
-// tasksState is TASKS.md as read at the start of a command.
+// tasksState is TASKS.md as read at the start of a command. It owns the
+// open prds/ directory; the caller must Close it.
 type tasksState struct {
-	root, path string
-	raw        []byte
-	file       *TaskFile
+	*stateDir
+	raw  []byte
+	file *TaskFile
 }
+
+// tasksName is TASKS.md relative to prds/.
+const tasksName = "TASKS.md"
 
 // loadTasksState resolves the repo for dir and reads prds/TASKS.md.
 func loadTasksState(dir string) (*tasksState, error) {
-	root, prds, err := resolveRepo(dir)
+	sd, err := resolveRepo(dir)
 	if err != nil {
 		return nil, err
 	}
-	path := filepath.Join(prds, "TASKS.md")
-	raw, err := os.ReadFile(filepath.Clean(path))
+	raw, err := sd.r.ReadFile(tasksName)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", path, err)
+		_ = sd.Close()
+		return nil, fmt.Errorf("read %s: %w", filepath.Join(sd.Prds, tasksName), err)
 	}
 	f, err := ParseTasks(raw)
 	if err != nil {
+		_ = sd.Close()
 		return nil, err
 	}
-	return &tasksState{root: root, path: path, raw: raw, file: f}, nil
+	return &tasksState{stateDir: sd, raw: raw, file: f}, nil
 }
 
 // loadTaskRow reads TASKS.md for dir and finds the row with the given id.
@@ -252,6 +279,7 @@ func loadTaskRow(dir, id string) (*tasksState, *Row, error) {
 	}
 	row := s.file.Row(id)
 	if row == nil {
+		_ = s.Close()
 		return nil, nil, fmt.Errorf("task %s not found in TASKS.md", id)
 	}
 	return s, row, nil
@@ -259,9 +287,9 @@ func loadTaskRow(dir, id string) (*tasksState, *Row, error) {
 
 // unchanged fails if TASKS.md no longer holds the bytes that were read.
 func (s *tasksState) unchanged() error {
-	now, err := os.ReadFile(filepath.Clean(s.path))
+	now, err := s.r.ReadFile(tasksName)
 	if err != nil {
-		return fmt.Errorf("re-read %s: %w", s.path, err)
+		return fmt.Errorf("re-read %s: %w", filepath.Join(s.Prds, tasksName), err)
 	}
 	if !bytes.Equal(now, s.raw) {
 		return errors.New("TASKS.md changed while the command was running; nothing was written")

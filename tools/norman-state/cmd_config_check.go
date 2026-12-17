@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	iofs "io/fs"
-	"path/filepath"
 	"slices"
 )
 
@@ -63,11 +62,12 @@ func newConfigCheckResult(r Report) configCheckResult {
 }
 
 func runConfigCheck(args []string, _ io.Reader, stdout, stderr io.Writer) int {
-	prds, asJSON, code := maintSetup("config-check", args, stderr, nil)
+	sd, asJSON, code := maintSetup("config-check", args, stderr, nil)
 	if code >= 0 {
 		return code
 	}
-	cfg, err := LoadConfig(filepath.Join(prds, "config.md"))
+	defer sd.Close()
+	cfg, err := LoadConfig(sd.r, "config.md")
 	if errors.Is(err, iofs.ErrNotExist) {
 		fmt.Fprintln(stderr, "config-check: prds/config.md not found; run norman plan/import")
 		return 1
