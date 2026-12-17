@@ -46,7 +46,7 @@ help:
 	@echo "  uninstall-codex  Remove the skill symlinks and generated agent TOML files"
 	@echo "  status-codex     Show link state and generated agent count"
 	@echo "Other:"
-	@echo "  test             Run the Go tests for tools/"
+	@echo "  test             Run Go tests for tools/ and parse-check norman/workflows/*.js (needs node)"
 
 # $(call link-pairs,<dest:src pairs>)
 define link-pairs
@@ -199,4 +199,4 @@ test:
 	@cd tools/codex-agents && go test ./...
 	@sh tools/check-workflows.test.sh
 	@node tools/check-workflows.mjs norman/workflows/*.js
-	@awk '/^## Reference script/{f=1} f&&/^```js$$/{g=1;next} g&&/^```$$/{exit} g' norman/references/workflow.md | diff - norman/workflows/norman-continue.js
+	@sh tools/check-workflow-docs.test.sh

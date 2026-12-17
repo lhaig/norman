@@ -87,13 +87,15 @@ const needsAdvisor = (complexity) =>
 // it costs nothing and cannot fail.
 const FALLBACK_SUBAGENT = 'general-purpose'
 
-const safeClassification = (cls, task) => {
+const safeClassification = (cls, task, source = 'classifier') => {
   if (!cls || !cls.subagent) {
     log(`task ${task.id}: no usable classification, falling back to ${FALLBACK_SUBAGENT}`)
     return { subagent: FALLBACK_SUBAGENT, files: [], context: '', complexity: 'high' }
   }
   if (!A.knownSubagents || A.knownSubagents.includes(cls.subagent)) return cls
-  log(`task ${task.id}: classifier returned unknown agent "${cls.subagent}", falling back to ${FALLBACK_SUBAGENT}`)
+  log(source === 'args'
+    ? `task ${task.id}: task agentType "${cls.subagent}" is not a known agent, falling back to ${FALLBACK_SUBAGENT}`
+    : `task ${task.id}: classifier returned unknown agent "${cls.subagent}", falling back to ${FALLBACK_SUBAGENT}`)
   return { ...cls, subagent: FALLBACK_SUBAGENT }
 }
 
@@ -147,6 +149,7 @@ const results = await pipeline(
           complexity: task.complexity || 'medium',
         },
         task,
+        'args',
       )
     }
     let cls = null

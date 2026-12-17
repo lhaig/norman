@@ -29,7 +29,7 @@ This mode is expensive: several hundred agents on the advisor model, and several
 
 4. **Confirm scope with the user.** Offer: both tracks full (recommended); both tracks trimmed (Track A only on PRDs changed since the last review plus auth, API and visibility); Track A only; Track B only. Give the rough agent count for each.
 
-5. **Run the workflow.** On Claude Code, run the Mode 10 script in `workflow.md`. On a harness without a Workflow tool, run the same stages directly with subagents, in batches. In both cases:
+5. **Run the workflow.** On Claude Code, call the Workflow tool with `scriptPath` set to the absolute path of `workflows/norman-secure.js` (resolved from the directory holding `SKILL.md`) and `args` per `workflow.md`; do not read the script. On a harness without a Workflow tool, run the same stages directly with subagents, in batches. In both cases:
    - **Extract** (support tier): per PRD, at most `security_max_reqs_per_prd` requirements (default 8), the ones whose failure would hurt users most. Log how many were left out; never drop them silently.
    - **Verify** (advisor tier): three lenses per requirement (exists on every path, tested by a test that would go red, an attacker's edge case). Majority verdict, as in Mode 5.
    - **Mutate** (advisor tier, one agent per PRD in its own worktree): break each PASS guarantee minimally, run its test, restore. A surviving mutation downgrades the requirement to PARTIAL.

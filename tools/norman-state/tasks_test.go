@@ -188,3 +188,14 @@ func TestRowsLinkingCleansBothSides(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestParseSingularCollapsedHeading(t *testing.T) {
+	f, err := ParseTasks([]byte("# Tasks\n\n## Phase 3: Solo — 1 task completed 2026-04-01 (see [TASKS-archive.md](TASKS-archive.md))\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := f.Phases[0]
+	if !p.Collapsed || p.Name != "Solo" || p.CollapsedCount != 1 || p.CollapsedDate != "2026-04-01" {
+		t.Errorf("phase %+v", p)
+	}
+}

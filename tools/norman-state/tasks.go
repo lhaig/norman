@@ -36,7 +36,7 @@ func (k StatusKind) String() string { return statusNames[k] }
 
 var (
 	phaseHeadingRe     = regexp.MustCompile(`^## Phase ([0-9]+): (.+)$`)
-	collapsedHeadingRe = regexp.MustCompile(`^(.+?) — ([0-9]+) tasks completed ([0-9]{4}-[0-9]{2}-[0-9]{2}) \(see \[TASKS-archive\.md\]\(TASKS-archive\.md\)\)$`)
+	collapsedHeadingRe = regexp.MustCompile(`^(.+?) — ([0-9]+) tasks? completed ([0-9]{4}-[0-9]{2}-[0-9]{2}) \(see \[TASKS-archive\.md\]\(TASKS-archive\.md\)\)$`)
 	separatorCellRe    = regexp.MustCompile(`^:?-+:?$`)
 	prdLinkRe          = regexp.MustCompile(`^\[([^\]]*)\]\(([^)]*)\)$`)
 	statusDateRe       = regexp.MustCompile(`\(([0-9]{4}-[0-9]{2}-[0-9]{2})\)`)

@@ -13,7 +13,7 @@ Start with: "norman verify"
    - **`single` (default)** — One verifier per requirement. For each: search the codebase for the implementation, read the code, check acceptance criteria, run the relevant tests. Report `PASS`, `FAIL`, or `PARTIAL` with evidence.
    - **`adversarial`** — Two to three verifiers per requirement, each with a distinct lens (implementation-exists / tests-actually-exercise-it / edge-cases-and-constraints). Combine by majority: `PASS` only if a majority vote PASS; `FAIL` if a majority vote FAIL; otherwise `PARTIAL`. This catches confident-but-wrong single verdicts on the requirements where a false PASS is most costly.
 
-   On Claude Code (Workflow tool available), run this step as a workflow pipeline (one branch per requirement) with JSON-schema-validated verdicts instead of parsing free text — see `workflow.md`.
+   On Claude Code (Workflow tool available), run this step as a workflow pipeline (one branch per requirement) with JSON-schema-validated verdicts instead of parsing free text: call the Workflow tool with `scriptPath` set to the absolute path of `workflows/norman-verify.js` (resolved from the directory holding `SKILL.md`) and `args` per `workflow.md`. Do not read the script.
 
 4. **Completeness critic (adversarial only)** — After per-requirement verdicts, spawn one advisor-model critic over the full checklist and the DONE task list. It hunts for what a per-requirement sweep structurally cannot see: acceptance criteria that no test actually exercises, requirements with no corresponding implementation, anything claimed DONE without evidence. Fold each gap it returns into the results by downgrading the affected requirement to `PARTIAL` or `FAIL`. Skipped when `verify_rigor` is `single`.
 

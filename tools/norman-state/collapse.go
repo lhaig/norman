@@ -90,6 +90,8 @@ func (f *TaskFile) lineText(i int) string {
 //
 //	## Phase N: Name — X tasks completed YYYY-MM-DD (see [TASKS-archive.md](TASKS-archive.md))
 //
+// ("1 task completed" when the phase has a single task.)
+//
 // The date is PhaseDate(phase, today). A blank line between the phase and the
 // next one is kept. archive may be an empty TaskFile (use ParseTasks(nil)) for
 // a new archive; it then starts with a "# Tasks Archive" title.
@@ -126,8 +128,12 @@ func CollapsePhase(tasks, archive *TaskFile, n int, today string) error {
 	for i := start; i < end; i++ {
 		block = append(block, tasks.lineText(i))
 	}
-	summary := fmt.Sprintf("## Phase %d: %s — %d tasks completed %s (see [TASKS-archive.md](TASKS-archive.md))",
-		n, phase.Name, len(phase.Rows), PhaseDate(phase, today))
+	noun := "tasks"
+	if len(phase.Rows) == 1 {
+		noun = "task"
+	}
+	summary := fmt.Sprintf("## Phase %d: %s — %d %s completed %s (see [TASKS-archive.md](TASKS-archive.md))",
+		n, phase.Name, len(phase.Rows), noun, PhaseDate(phase, today))
 
 	var arch []string
 	if len(archive.lines) == 0 {

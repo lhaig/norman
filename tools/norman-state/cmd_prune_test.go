@@ -235,9 +235,12 @@ func TestCollapsePhaseLastPhaseNoFinalNewline(t *testing.T) {
 	if err := CollapsePhase(tf, af, 1, "2026-09-09"); err != nil {
 		t.Fatal(err)
 	}
-	want := "## Phase 1: A — 1 tasks completed 2026-02-02 (see [TASKS-archive.md](TASKS-archive.md))"
+	want := "## Phase 1: A — 1 task completed 2026-02-02 (see [TASKS-archive.md](TASKS-archive.md))"
 	if string(tf.Bytes()) != want {
 		t.Errorf("tasks %q", tf.Bytes())
+	}
+	if again, err := ParseTasks(tf.Bytes()); err != nil || !again.Phases[0].Collapsed || again.Phases[0].CollapsedCount != 1 {
+		t.Errorf("singular heading does not parse back as collapsed: %v", err)
 	}
 	if !strings.HasSuffix(string(af.Bytes()), "| 1.1 | x | [p](p) | DONE (2026-02-02) | |\n") {
 		t.Errorf("archive %q", af.Bytes())

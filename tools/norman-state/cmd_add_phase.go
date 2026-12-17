@@ -64,7 +64,7 @@ func validatePhaseInput(in *newPhaseInput, r *os.Root) error {
 	if hasControl(in.Name) {
 		return errors.New("name must not contain control characters")
 	}
-	if collapsedHeadingRe.MatchString(in.Name) || strings.Contains(in.Name, " tasks completed ") {
+	if collapsedHeadingRe.MatchString(in.Name) || strings.Contains(in.Name, " tasks completed ") || strings.Contains(in.Name, " task completed ") {
 		return errors.New("name must not look like a collapsed phase heading")
 	}
 	if len(in.Tasks) == 0 {

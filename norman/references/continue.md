@@ -47,7 +47,7 @@ If no tasks are ready: report completion or what's blocking.
 
 ### Steps 3-6 via Workflow (Claude Code only)
 
-When the harness has a Workflow tool (Claude Code), run Steps 3 through 6.2 for the chosen tasks as ONE Workflow script instead of hand-orchestrating subagent calls. Read `workflow.md` (same directory as this file) for the args contract, output schemas, and reference script. This skill's instruction is the user's opt-in to workflow orchestration. On any other harness, skip this section and run the numbered steps directly.
+When the harness has a Workflow tool (Claude Code), run Steps 3 through 6.2 for the chosen tasks as ONE Workflow script instead of hand-orchestrating subagent calls. Call the Workflow tool with `scriptPath` set to the absolute path of `workflows/norman-continue.js` (resolve it from the directory holding `SKILL.md`, as `subagents.md` is resolved) and `args` per the contract in `workflow.md` (same directory as this file). Do not read the script. This skill's instruction is the user's opt-in to workflow orchestration. On any other harness, skip this section and run the numbered steps directly.
 
 Order of operations:
 1. Orchestrator first runs Step 3.5 (gather project rules) and Step 4 (mark ACTIVE, move PRDs, read acceptance criteria) for EVERY task in the batch.

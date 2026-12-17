@@ -166,12 +166,7 @@ func prune(r *os.Root, only []int, apply bool, today string) (pruneResult, error
 		return res, fmt.Errorf("write TASKS-archive.md: %w", err)
 	}
 	if err := SaveTasks(r, tasksPath, tasks); err != nil {
-		var rerr error
-		if archiveExisted {
-			rerr = WriteFileAtomic(r, archivePath, archiveOrig, 0o644)
-		} else {
-			rerr = r.Remove(archivePath)
-		}
+		rerr := restoreFile(r, archivePath, archiveOrig, archiveExisted)
 		if rerr != nil {
 			return res, fmt.Errorf("write TASKS.md: %w; also failed to restore TASKS-archive.md: %v", err, rerr)
 		}

@@ -61,7 +61,7 @@ const GAPS = {
 const LENSES = [
   { key: 'exists', ask: 'Does the implementation for this requirement actually exist and hold on EVERY code path that reaches it (all routes, the API, background jobs, imports)? Read the code; do not assume.' },
   { key: 'tested', ask: 'Is there a test that exercises THIS requirement (not adjacent code) and asserts its criteria? Read the test, run it, and check whether it would still pass if the guarantee were broken (e.g. a negative test fed input that would be rejected anyway). Name the tests in testNames.' },
-  { key: 'edgecases', ask: 'Act as an attacker. Try to find an input, ordering, concurrent request, alternate route or state (${A.states}) that breaks this requirement. PASS only if you looked hard and found nothing.' },
+  { key: 'edgecases', ask: `Act as an attacker. Try to find an input, ordering, concurrent request, alternate route or state (${A.states}) that breaks this requirement. PASS only if you looked hard and found nothing.` },
 ]
 
 const combine = (votes) => {

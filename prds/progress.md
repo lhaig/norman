@@ -61,3 +61,16 @@
 - Tests: go test -race ok, go vet ok, gofmt clean, make test ok; gosec Issues 0, Nosec 1.
 - Accepted limitation (in code comments): the Lstat checks before `git mv` are advisory; a symlink swapped in between is not prevented, since git mv acts by path.
 - PATTERN: go - a value check that duplicates what the next syscall already does (stat before chdir) is just extra taint surface; let the real operation fail and map its error.
+
+## 2026-12-17 — 1.4 workflow.md as a calling contract — DONE
+
+- workflow.md 34404 -> 7720 bytes: per script (continue, verify, secure) the scriptPath, args contract, result shape (field names from the scripts' schemas) and after-return handling; no script bodies. continue.md, verify.md, security.md and the SKILL.md harness row now say: call Workflow with scriptPath = absolute path of workflows/norman-<name>.js, do not read the script. Codex numbered steps untouched. SKILL.md 6995 bytes.
+- Fixes folded in: secure edgecases lens now interpolates ${A.states}; continue's unknown-agent log names its source (args vs classifier); verify rigor rule documented (only 'adversarial' selects it); Makefile awk+diff line removed, tools/check-workflow-docs.test.sh added to make test, help text updated.
+- Review PASS. Nit: the make test help text does not mention check-workflow-docs.
+
+## 2026-12-17 — 2.4 norman-state done — DONE
+
+- cmd_done.go: DONE (date) + note; PRD active/ -> done/ only when no other open row links it, links rewritten in every row; collapse via CollapsePhase when the phase is all DONE (singular "1 task completed" now parses and renders); progress.md entry with patterns; JSON {id,status,prdMoved,prdPath,collapsed,phase}. Write order git mv, archive, TASKS.md, progress.md, each undone on failure.
+- Orchestrator follow-up from review: a row whose active/ PRD file is missing was impossible to complete (the move failed late); done now refuses up front with "PRD ... is missing; restore it or fix the link". Test added.
+- Tests: go test -race ok; gosec Issues 0, Nosec 1; make test ok.
+- Open review notes (MINOR): the archive is not re-checked after the git mv (TASKS.md is); TestDoneAllowsBlockedAndPartial's final assertion is loose; TestDoneUndoesMoveWhenTasksChangeMidRun does not assert done/ is removed in that path.

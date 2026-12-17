@@ -22,7 +22,7 @@ This file is the router: it holds the architecture, the mode table, and the rule
 | 9 Sweep | `norman sweep`, or auto after a phase collapse | `references/sweep.md` |
 | 10 Security | `norman secure`, security review of the project | `references/security.md` |
 
-Also in `references/`: `state.md` (formats of every file under `prds/` — read before creating or editing one), `subagents.md` (agent classification guide, read by the classifier), `workflow.md` (Claude Code Workflow-tool pipeline, ignore on other harnesses).
+Also in `references/`: `state.md` (formats of every file under `prds/` — read before creating or editing one), `subagents.md` (agent classification guide, read by the classifier), `workflow.md` (args contract and result handling for the saved workflow scripts, Claude Code only).
 
 Recommended lifecycle: `norman prd` -> `norman import` -> `continue norman` -> `norman verify`. Smaller features: `norman plan` -> `continue norman`.
 
@@ -68,7 +68,7 @@ Norman runs on Claude Code and on OpenAI Codex. The references use harness-neutr
 | Project instructions file | `CLAUDE.md`, global `~/.claude/CLAUDE.md` | `AGENTS.md`, global `~/.codex/AGENTS.md` |
 | Model tiers | `opus` / `sonnet` / `haiku` | `reasoning_effort` `high` (advisor) / `medium` (worker) / `low` (support) on every spawn — the session default is often `low`, so always pass it; add `model` only if `config.md` names Codex model ids |
 | Worktree isolation | `isolation: worktree` on spawn | subagents share the cwd — `git worktree add` a checkout and instruct the worker to run everything inside it, or serialize overlapping tasks |
-| Workflow pipeline | Workflow tool (see `workflow.md`) | not available — run the numbered steps directly |
+| Workflow pipeline | Workflow tool: `scriptPath` = abs path of `workflows/norman-<mode>.js`, `args` per `workflow.md` | not available — run the numbered steps directly |
 | Invoking the sweep skill | `Skill` tool | `$sweep` |
 
 If `config.md` names a model the current harness does not offer, use the tier mapping above instead of failing.

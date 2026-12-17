@@ -1,9 +1,12 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 )
 
 // strs returns s, or an empty non-nil slice, so JSON shows [] not null.
@@ -49,4 +52,16 @@ func maintEmit(name string, v any, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// restoreFile puts name back to its state before a command wrote it: the
+// original bytes when it existed, removed when it did not.
+func restoreFile(r *os.Root, name string, orig []byte, existed bool) error {
+	if existed {
+		return WriteFileAtomic(r, name, orig, 0o644)
+	}
+	if err := r.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }

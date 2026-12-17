@@ -31,7 +31,7 @@ Norman manages PRD file moves to match task status:
 - **PRD created** → `prds/research/prd-{name}.md`
 - **PRD imported** → move from `research/` to `backlog/`, extract tasks into TASKS.md
 - **Task starts** → move PRD from `backlog/` to `active/`, update link in TASKS.md
-- **Task completes** → move PRD from `active/` to `done/`, update link in TASKS.md
+- **Task completes** → move PRD from `active/` to `done/`, update link in TASKS.md (`norman-state done N --note TEXT [--pattern TEXT]...` does this, collapses a fully DONE phase and appends to progress.md; the PRD moves only when no other open row links it, and archived rows keep their old links)
 - **Task blocked/failed** → PRD stays in `active/`, status updated in TASKS.md
 
 ### TASKS.md Format
