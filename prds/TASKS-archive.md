@@ -22,3 +22,11 @@
 | 2.6 | config-check, upgrade [--apply] and prune (FR-11) | [prd-lean-context.md](active/prd-lean-context.md) | DONE (2026-12-17) | config-check, upgrade, prune; CollapsePhase reusable by 2.4; review MINOR |
 | 2.8 | Resolve gosec findings in tools/norman-state (G204/G702 on the shared git runner, 11x G703 path taint from --dir) per user decision; no suppression without approval | [prd-lean-context.md](active/prd-lean-context.md) | DONE (2026-12-17) | State I/O through os.Root at prds/; one approved #nosec G204 G702 on gitRun; raw --dir stat removed; gosec 0 issues |
 | 2.7 | Makefile: build into ~/.local/bin on install and install-codex, remove on uninstall, report in status, make test runs every Go module (FR-13) | [prd-lean-context.md](active/prd-lean-context.md) | DONE (2026-12-17) | make install/install-codex build norman-state into BIN_DIR (~/.local/bin), uninstall removes only our binary (go version -m), status reports it, make test runs every tools/ module; version subcommand; review MINOR |
+
+## Phase 3: Use the CLI in the references
+
+| # | Task | PRD | Status | Notes |
+|---|------|-----|--------|-------|
+| 3.1 | continue.md Steps 0, 1, 2, 4, 6.3, 7 call norman-state; SKILL.md names the CLI and the missing-binary rule, under 7.4 KB (FR-14) | [prd-lean-context.md](done/prd-lean-context.md) | DONE (2026-12-17) | continue.md Steps 0,1,2,4,6.3,7 and the FAILED/REJECTED paths call norman-state; SKILL.md names the CLI and the make install rule (7209 B); review MINOR, follow-ups fixed by orchestrator |
+| 3.2 | plan.md, maintenance.md, verify.md, security.md use the CLI; state.md keeps formats only (FR-15) | [prd-lean-context.md](done/prd-lean-context.md) | DONE (2026-12-17) | plan/maintenance/verify/security use add-phase, import-prd, prune, upgrade; state.md formats only (4363 -> 3530 B); review MINOR, follow-ups fixed by orchestrator |
+| 3.3 | End-to-end check on a fixture prds/ in a scratch repo, measure bytes read before/after, update README | [prd-lean-context.md](done/prd-lean-context.md) | DONE (2026-12-17) | e2e golden test add-phase -> start -> done (collapse) -> next; README documents norman-state, workflows/ and the 58% measurement; e2e found start failing without prds/active/ (fixed, shared ensureDir with cleanup); review MINOR |

@@ -296,3 +296,17 @@ func (s *tasksState) unchanged() error {
 	}
 	return nil
 }
+
+// ensureDir creates the directory name under r when it is missing (git does
+// not track empty directories, so a fresh clone may lack prds/active/ or
+// prds/done/). created reports whether this call made it, so a caller that
+// later fails can remove it again.
+func ensureDir(r *os.Root, name string) (created bool, err error) {
+	if _, err := r.Lstat(name); !errors.Is(err, fs.ErrNotExist) {
+		return false, err
+	}
+	if err := r.Mkdir(name, 0o755); err != nil {
+		return false, fmt.Errorf("create %s/: %w", name, err)
+	}
+	return true, nil
+}

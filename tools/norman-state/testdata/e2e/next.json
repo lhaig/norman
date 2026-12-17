@@ -1,0 +1,19 @@
+{
+  "ready": [
+    {
+      "id": "2.1",
+      "phase": 2,
+      "phase_name": "Ship",
+      "task": "c",
+      "prd_path": "",
+      "status": "TODO",
+      "notes": "needs: 1.1, 1.2",
+      "waiting_on": [],
+      "unresolved": []
+    }
+  ],
+  "resume": [],
+  "blocked": [],
+  "waiting": [],
+  "other": []
+}

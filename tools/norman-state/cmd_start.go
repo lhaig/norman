@@ -107,8 +107,18 @@ func doStart(o *stateOpts) (stateResult, error) {
 		return stateResult{}, err
 	}
 	prds := s.Prds
+	createdActive := false
+	removeActive := func() {
+		if createdActive {
+			_ = s.r.Remove("active") // only succeeds when still empty
+		}
+	}
 	if oldRel != "" {
+		if createdActive, err = ensureDir(s.r, "active"); err != nil {
+			return stateResult{}, err
+		}
 		if err := gitMv(s.Root, filepath.Join(prds, filepath.FromSlash(oldRel)), filepath.Join(prds, filepath.FromSlash(newRel))); err != nil {
+			removeActive()
 			return stateResult{}, err
 		}
 	}
@@ -122,6 +132,7 @@ func doStart(o *stateOpts) (stateResult, error) {
 			if rerr := gitMv(s.Root, filepath.Join(prds, filepath.FromSlash(newRel)), filepath.Join(prds, filepath.FromSlash(oldRel))); rerr != nil {
 				return stateResult{}, fmt.Errorf("%w; moving the PRD back also failed: %v", err, rerr)
 			}
+			removeActive()
 		}
 		return stateResult{}, err
 	}

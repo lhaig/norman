@@ -6,10 +6,12 @@ Custom skills and agents for [Claude Code](https://claude.ai/code) and [OpenAI C
 
 ```
 norman/       # The norman skill: SKILL.md router + references/ (one file per mode, classifier guide, workflow reference)
+              # norman/workflows/ holds the Workflow scripts, passed to the Workflow tool by scriptPath
 prd/          # Thin shim skill that forwards to norman's PRD mode
 sweep/        # Post-implementation cleanup skill (mutation sweep, comment cleanup)
 agents/       # Specialized subagent library, markdown source of truth
 tools/        # codex-agents: converts agents/*.md into Codex custom-agent TOML
+              # norman-state: CLI for the prds/ bookkeeping (Go)
 statusline/   # Terminal status bar script (Claude Code)
 Makefile      # Installs into ~/.claude/ (Claude Code) and ~/.agents/skills + ~/.codex/agents (Codex)
 ```
@@ -24,7 +26,7 @@ make status      # verify link state
 make uninstall   # remove the symlinks (backups are left in place)
 ```
 
-Existing real files/dirs at the destinations are backed up to a timestamped folder under `~/.claude/` before linking.
+Existing real files/dirs at the destinations are backed up to a timestamped folder under `~/.claude/` before linking. Both installs also build `norman-state` with the Go toolchain (see below).
 
 **Codex CLI**
 
@@ -94,6 +96,42 @@ Because all state is in files and every task ends in a git commit, you can kill 
 - Parallel execution of independent tasks, with git worktree isolation when they might touch the same files
 - Patterns discovered during execution are logged to `progress.md`, fed to later subagents, and can be promoted to `CLAUDE.md`
 
+## norman-state
+
+`tools/norman-state` is a Go CLI (standard library only) that performs all `prds/` bookkeeping for the norman skill: task status changes, PRD moves, phase collapse and the progress log. Writes are atomic, PRD moves go through `git mv`, and a phase collapses into `TASKS-archive.md` once all its tasks are done. The skill calls it instead of reading and editing markdown by hand, so a session reads the result of one command (`norman-state next --json`) rather than the whole of `TASKS.md`.
+
+`make install` and `make install-codex` build it into `~/.local/bin` (override with `BIN_DIR`). When the binary is not on `PATH`, the skill tells the user to run `make install` and stops.
+
+| Command | Purpose |
+|---------|---------|
+| `add-phase` | Append a phase and its task rows (JSON on stdin) to `prds/TASKS.md` |
+| `block` | `block N --note TEXT`: set a task BLOCKED with a note |
+| `config-check` | Report missing, invalid and unknown keys in `prds/config.md` (advisory) |
+| `done` | `done N --note TEXT [--pattern TEXT]...`: set a task DONE, move its PRD, collapse the phase, log progress |
+| `import-prd` | `git mv` a PRD from `prds/research/` to `prds/backlog/` |
+| `next` | List ready, resumable, blocked and waiting tasks (`--json` available) |
+| `prune` | Collapse fully-DONE phases into `TASKS-archive.md` (dry run unless `--apply`) |
+| `start` | `start N`: set a task ACTIVE and move its PRD from `backlog/` to `active/` |
+| `status` | Print a per-phase summary of `prds/TASKS.md` (`--json` available) |
+| `upgrade` | Add missing keys to `prds/config.md` (dry run unless `--apply`) |
+| `version` | Print the norman-state build version |
+
+The Workflow scripts for `continue`, `verify` and `secure` live in `norman/workflows/` and are passed to the Workflow tool by path, so their source is not written back out as tool input on every batch.
+
+Bytes a `continue norman` session reads or writes before its first subagent spawn:
+
+| Item | Before | After |
+|------|--------|-------|
+| `SKILL.md` | 6,911 | 7,209 |
+| `references/continue.md` | 13,656 | 14,116 |
+| `references/workflow.md` | 33,571 | 7,716 |
+| `references/state.md` | 4,148 | not read (formats only) |
+| Continue script, written as Workflow tool input | 10,295 | 0 (passed by path) |
+| `prds/TASKS.md` | read whole, grows with the project | not read; `next --json` returned 455 bytes |
+| Total | about 68.6 KB (about 17k tokens) | about 29 KB (about 7k tokens) |
+
+The total drops by 58%. The "before" total excludes `TASKS.md`, whose size varies by project.
+
 ## The agents library
 
 `agents/` is a development-focused library of specialist agents, all set to `model: inherit`. Norman's classifier picks the most specific agent for each task; `norman/references/subagents.md` is the curated guide it reads. All agents use `model: inherit`, so the agent type determines the specialist prompt while the caller (norman's worker model, or the session model outside norman) determines what it runs on.
@@ -131,7 +169,9 @@ See [statusline/README.md](statusline/README.md) for details.
 ## Requirements
 
 - [Claude Code](https://claude.ai/code) CLI and/or [Codex CLI](https://developers.openai.com/codex)
-- Go 1.26+ (only for `make install-codex`)
+- Go 1.26+ (`make install` and `make install-codex` build `norman-state`; `make test` runs the Go tests)
+- `node` (for `make test`, which parse-checks `norman/workflows/*.js`)
+- `git` (`norman-state` moves PRDs with `git mv`)
 - `jq` (for the statusline)
 
 ## License

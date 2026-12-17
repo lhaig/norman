@@ -214,11 +214,11 @@ func doDone(o *stateOpts, note string, patterns []string) (doneResult, error) {
 		return doneResult{}, err
 	}
 	if oldRel != "" {
-		// Git does not track empty directories, so done/ may be missing.
-		if _, err := s.r.Lstat("done"); errors.Is(err, fs.ErrNotExist) {
-			if err := s.r.Mkdir("done", 0o755); err != nil {
-				return doneResult{}, fmt.Errorf("create done/: %w", err)
-			}
+		created, err := ensureDir(s.r, "done")
+		if err != nil {
+			return doneResult{}, err
+		}
+		if created {
 			undo = append(undo, func() error { return s.r.Remove("done") })
 		}
 		oldAbs := filepath.Join(s.Prds, filepath.FromSlash(oldRel))

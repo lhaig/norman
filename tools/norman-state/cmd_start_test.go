@@ -329,3 +329,33 @@ func TestStartRealTasksSharedPRD(t *testing.T) {
 		t.Errorf("%d lines differ beyond the link rewrite, want exactly 1 (row 2.2)", diff)
 	}
 }
+
+// A fresh clone has no prds/active/ (git does not track empty directories).
+func TestStartCreatesMissingActiveDir(t *testing.T) {
+	requireGit(t)
+	tasks := "# Tasks\n\n## Phase 1: One\n\n" + doneHeader + "| 1.1 | a | [p.md](backlog/p.md) | TODO | |\n"
+	t.Run("moves the PRD", func(t *testing.T) {
+		dir := doneRepo(t, map[string]string{"TASKS.md": tasks, "backlog/p.md": "p\n"})
+		if exists(dir, "prds/active") {
+			t.Fatal("fixture should have no active/")
+		}
+		if code, _, errs := runCmd("start", "--dir", dir, "1.1"); code != 0 {
+			t.Fatalf("code %d: %s", code, errs)
+		}
+		if !exists(dir, "prds/active/p.md") {
+			t.Error("PRD not in active/")
+		}
+	})
+	t.Run("removes the dir it created on failure", func(t *testing.T) {
+		dir := doneRepo(t, map[string]string{"TASKS.md": tasks, "backlog/p.md": "p\n"})
+		orig := renameFile
+		renameFile = func(*os.Root, string, string) error { return errors.New("injected") }
+		t.Cleanup(func() { renameFile = orig })
+		if code, _, _ := runCmd("start", "--dir", dir, "1.1"); code != 1 {
+			t.Fatalf("code %d, want 1", code)
+		}
+		if exists(dir, "prds/active") || !exists(dir, "prds/backlog/p.md") {
+			t.Error("rollback left active/ behind or did not restore the PRD")
+		}
+	})
+}

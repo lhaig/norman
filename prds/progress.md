@@ -96,3 +96,14 @@
 - PATTERN: docs - tie a doc table to the code that mirrors it with a test that parses the doc, not a diff against git HEAD
 - Orchestrator follow-ups for 3.1/3.2: Step 6.2 twice-REJECTED path now calls `norman-state block`; note quoting says how to embed a single quote; plan.md Mode 3 says to copy an outside PRD into prds/research/ first; the reference-wiring test moved to tools/ and runs in make test (dead assertions and a fragile diff-against-HEAD check removed); new Go test schema_doc_test.go keeps config.go's schema and the maintenance.md table in step (mutation-checked: changing a default in the doc fails it).
 - Note: continue.md grew 13828 -> 14116 B (CLI calls replaced prose but added the resume/start rules and JSON field names). The saving is in what a session no longer reads (TASKS.md, state.md procedures, workflow scripts); 3.3 measures it.
+
+## 2026-12-17 — 3.3 End-to-end check on a fixture prds/ in a scratch repo, measure bytes read before/after, update README — DONE
+
+- e2e golden test add-phase -> start -> done (collapse) -> next; README documents norman-state, workflows/ and the 58% measurement; e2e found start failing without prds/active/ (fixed, shared ensureDir with cleanup); review MINOR
+- PATTERN: testing - an end-to-end test from an empty prds/ found what unit tests on committed fixtures could not: a fresh clone has no empty active/ dir
+
+## 2026-12-17 — Session summary
+
+- All 16 tasks done (1.5 dropped by the spike; 2.8 added for gosec). PRD moved to prds/done/ by `norman-state done`, which also collapsed Phases 2 and 3 itself.
+- Measured: fixed overhead of a Claude Code continue session ~68.6 KB (~17k tokens) -> ~29 KB (~7k tokens), 58% less. continue.md itself did not shrink; the saving is in workflow.md (34 -> 7.7 KB), the script no longer re-emitted (10.3 KB), state.md and TASKS.md no longer read.
+- Open, awaiting user: tests for the Phase 1 sweep survivors (M1 two-file checker test; M4-M8 need a stub-agent harness for the workflow scripts); sweep of Phases 2 and 3 (sweep_mode offer).
