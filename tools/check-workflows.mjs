@@ -3,8 +3,8 @@
 // compiled (not run) as the body of an async function. This only proves the
 // script parses; it does not catch runtime or naming errors.
 import { readFileSync } from 'node:fs'
+import { compileWorkflow } from './workflow-harness.mjs'
 
-const AsyncFunction = (async () => {}).constructor
 const files = process.argv.slice(2)
 if (files.length === 0) {
   console.error('usage: check-workflows.mjs <file.js>...')
@@ -14,8 +14,7 @@ if (files.length === 0) {
 let failed = false
 for (const file of files) {
   try {
-    const src = readFileSync(file, 'utf8').replace(/^export\s+(?=const|let|function|async)/gm, '')
-    new AsyncFunction('args', 'agent', 'pipeline', 'parallel', 'log', src)
+    compileWorkflow(readFileSync(file, 'utf8'))
     console.log(`ok ${file}`)
   } catch (err) {
     failed = true

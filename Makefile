@@ -56,7 +56,7 @@ help:
 	@echo "  status-codex     Show link state, generated agent count and the norman-state binary"
 	@echo "Other:"
 	@echo "  BIN_DIR=<dir>    Where norman-state is built (default ~/.local/bin)"
-	@echo "  test             Run Go tests for every Go module under tools/ and parse-check norman/workflows/*.js (needs node)"
+	@echo "  test             Run Go tests for every Go module under tools/, parse-check norman/workflows/*.js and run their logic against stubbed agents (needs node)"
 
 # $(call link-pairs,<dest:src pairs>)
 define link-pairs
@@ -244,4 +244,5 @@ test:
 	@sh tools/check-workflows.test.sh
 	@sh tools/check-references-cli.test.sh
 	@node tools/check-workflows.mjs norman/workflows/*.js
+	@node --test tools/workflow-scripts.test.mjs
 	@sh tools/check-workflow-docs.test.sh

@@ -107,3 +107,8 @@
 - All 16 tasks done (1.5 dropped by the spike; 2.8 added for gosec). PRD moved to prds/done/ by `norman-state done`, which also collapsed Phases 2 and 3 itself.
 - Measured: fixed overhead of a Claude Code continue session ~68.6 KB (~17k tokens) -> ~29 KB (~7k tokens), 58% less. continue.md itself did not shrink; the saving is in workflow.md (34 -> 7.7 KB), the script no longer re-emitted (10.3 KB), state.md and TASKS.md no longer read.
 - Open, awaiting user: tests for the Phase 1 sweep survivors (M1 two-file checker test; M4-M8 need a stub-agent harness for the workflow scripts); sweep of Phases 2 and 3 (sweep_mode offer).
+
+## 2026-12-17 — 4.1 Stub-agent test harness for norman/workflows/*.js plus tests that kill sweep survivors M4-M8, and a two-file check-workflows test for M1; wire into make test — DONE
+
+- tools/workflow-harness.mjs runs workflow scripts with stub agents; 13 node:test cases; M1, M4-M8 all killed (M5 re-checked by orchestrator); review MINOR, unrouted-label test tightened
+- PATTERN: testing - workflow scripts become testable by compiling them as an AsyncFunction body with stubbed agent/pipeline/parallel/log and routing agent() by label
