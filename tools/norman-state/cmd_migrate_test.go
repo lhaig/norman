@@ -68,6 +68,7 @@ func TestMigrateGolden(t *testing.T) {
 			if len(again.Decisions) != len(plan.Decisions) {
 				t.Errorf("decisions %d then %d", len(plan.Decisions), len(again.Decisions))
 			}
+			collapsedStubsLink(t, plan.Tasks, plan.Archive)
 			for _, o := range [][]byte{plan.Tasks, plan.Archive} {
 				tf, err := ParseTasks(o)
 				if err != nil || tf.UnphasedWarning() != "" {
@@ -322,6 +323,10 @@ func TestMigrateApplyAndSecondRun(t *testing.T) {
 		t.Errorf("status after migrate: %v %+v", err, sr)
 	}
 	after := snap(t, dir)
+	code, out, _ = maintRun(t, "migrate", "--dir", dir)
+	if code != 0 || !strings.Contains(out, "nothing to do") {
+		t.Errorf("dry run after apply: code %d out %q", code, out)
+	}
 	code, out, _ = maintRun(t, "migrate", "--dir", dir, "--apply")
 	if code != 0 || !strings.Contains(out, "nothing to do") {
 		t.Errorf("second run: code %d out %q", code, out)
@@ -455,7 +460,8 @@ func TestMigrateCodeSpanRepairIsReportedPerRow(t *testing.T) {
 }
 
 // migrateTwice plans a migration and plans it again on the output; it fails
-// the test if either run errors or the second run still changes anything.
+// the test if either run errors, the second run still changes anything, or
+// the two runs list a different number of decisions.
 func migrateTwice(t *testing.T, tasks, archive string) (plan, again *migratePlan) {
 	t.Helper()
 	plan, err := planMigrate([]byte(tasks), []byte(archive))
@@ -468,6 +474,9 @@ func migrateTwice(t *testing.T, tasks, archive string) (plan, again *migratePlan
 	}
 	if again.changed() {
 		t.Errorf("second run still changes: %+v", again.Changes)
+	}
+	if len(again.Decisions) != len(plan.Decisions) {
+		t.Errorf("decisions %d then %d", len(plan.Decisions), len(again.Decisions))
 	}
 	return plan, again
 }
@@ -537,28 +546,8 @@ func TestMigratePromotesH1PhaseHeadings(t *testing.T) {
 			if tt.detail != "" && !slices.ContainsFunc(plan.Changes, func(c migrateChange) bool { return c.Detail == tt.detail }) {
 				t.Errorf("no change reported as %q: %+v", tt.detail, plan.Changes)
 			}
-			if !tt.linked {
-				return
-			}
-			tf, err := ParseTasks(plan.Tasks)
-			if err != nil {
-				t.Fatal(err)
-			}
-			af, err := ParseTasks(plan.Archive)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, p := range tf.Phases {
-				if !p.Collapsed {
-					continue
-				}
-				var ok bool
-				for _, a := range af.Phases {
-					ok = ok || (a.Number == p.Number && a.Name == p.Name)
-				}
-				if !ok {
-					t.Errorf("stub %d %q has no archive heading", p.Number, p.Name)
-				}
+			if tt.linked {
+				collapsedStubsLink(t, plan.Tasks, plan.Archive)
 			}
 		})
 	}
@@ -596,7 +585,7 @@ func TestMigrateHeldPhaseSuffixHeadings(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			plan, again := migrateTwice(t, tt.tasks, tt.archive)
+			plan, _ := migrateTwice(t, tt.tasks, tt.archive)
 			got := append(headingLines(plan.Tasks), headingLines(plan.Archive)...)
 			if in := append(headingLines([]byte(tt.tasks)), headingLines([]byte(tt.archive))...); tt.same && !slices.Equal(got, in) {
 				t.Errorf("headings changed:\n got %q\nwant %q", got, in)
@@ -629,9 +618,6 @@ func TestMigrateHeldPhaseSuffixHeadings(t *testing.T) {
 			if tt.normalised != "" && !strings.Contains(string(plan.Archive), tt.normalised) {
 				t.Errorf("archive lacks %q:\n%s", tt.normalised, plan.Archive)
 			}
-			if len(again.Decisions) != len(plan.Decisions) {
-				t.Errorf("second run decisions = %d, want %d", len(again.Decisions), len(plan.Decisions))
-			}
 		})
 	}
 
@@ -639,10 +625,10 @@ func TestMigrateHeldPhaseSuffixHeadings(t *testing.T) {
 		// planMigrate numbers a leading table itself, so call the check directly.
 		held := "## Phase 15 follow-up: N\n\n" + hdr + rows
 		stray := "# Tasks Archive\n\n" + hdr + "| 9.1 | Stray | | DONE (2026-03-01) | |\n\n" + held
-		if err := verifyMigrated(&migratePlan{Archive: []byte(held)}, nil, []byte(held)); err != nil {
+		if err := verifyMigrated(&migratePlan{Archive: []byte(held)}, nil, []byte(held), nil); err != nil {
 			t.Errorf("held rows rejected: %v", err)
 		}
-		if err := verifyMigrated(&migratePlan{Archive: []byte(stray)}, nil, []byte(stray)); err == nil {
+		if err := verifyMigrated(&migratePlan{Archive: []byte(stray)}, nil, []byte(stray), nil); err == nil {
 			t.Error("unphased row outside a held heading accepted")
 		}
 	})
@@ -699,5 +685,166 @@ func TestMigrateDuplicateStaleHint(t *testing.T) {
 				t.Errorf("decisions %q, want [%q]", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestMigrateDecisionRowsNotRepaired checks that a row listed under needs a
+// decision is not also repaired in the same run.
+func TestMigrateDecisionRowsNotRepaired(t *testing.T) {
+	const canon = "## Phase 1: P\n\n| # | Task | PRD | Status | Notes |\n|---|------|-----|--------|-------|\n"
+	const four = "## Phase 1: P\n\n| # | Task | Status | Notes |\n|---|------|--------|-------|\n"
+	const needs = "## Phase 1: P\n\n| # | Task | Status | Needs | Notes |\n|---|------|--------|-------|-------|\n"
+	const notesFirst = "## Phase 1: P\n\n| # | Task | Notes | Status |\n|---|------|-------|--------|\n"
+	const movedSuffix = "; the table conversion only moved its cells into the canonical columns"
+	tests := []struct {
+		name          string
+		tasks         string
+		archive       string
+		wantTasks     []string // exact lines present in the migrated TASKS.md
+		wantArchive   []string
+		absent        []string // exact lines that must not appear in TASKS.md
+		decisionID    string   // "" for no decision
+		decisionLine  int      // 1-based line in TASKS.md, 0 to skip
+		decisionHas   string
+		decisionLacks string
+		wantErr       string
+	}{
+		{name: "unrecognised status with a code-span pipe",
+			tasks:     canon + "| 1.1 | Add `a|b` | | maybe | |\n",
+			wantTasks: []string{"| 1.1 | Add `a|b` | | maybe | |"}, absent: []string{"| 1.1 | Add `a\\|b` | | maybe | |"},
+			decisionID: "1.1", decisionLine: 5, decisionHas: `status "maybe" is not recognised`, decisionLacks: movedSuffix},
+		{name: "duplicate id in both files",
+			tasks:       canon + "| 1.1 | Add `a|b` | | todo | |\n",
+			archive:     canon + "| 1.1 | Add `a|b` | | todo | |\n",
+			wantTasks:   []string{"| 1.1 | Add `a|b` | | todo | |"},
+			wantArchive: []string{"| 1.1 | Add `a|b` | | todo | |"},
+			decisionID:  "1.1", decisionLine: 5, decisionHas: "duplicate task id at TASKS.md:5, TASKS-archive.md:5", decisionLacks: movedSuffix},
+		{name: "short row with an empty status stays short",
+			tasks:     canon + "| 1.2 | Two cells | |\n",
+			wantTasks: []string{"| 1.2 | Two cells | |"}, decisionID: "1.2", decisionLine: 5, decisionHas: "is not recognised"},
+		{name: "overflow after Notes with an unrecognised status",
+			tasks:     canon + "| 1.3 | T | | maybe | n | extra |\n",
+			wantTasks: []string{"| 1.3 | T | | maybe | n | extra |"}, decisionID: "1.3", decisionLine: 5, decisionHas: `status "maybe"`},
+		{name: "four-column table moves cells only",
+			tasks:      four + "| 1.1 | Add `a|b` | maybe | n |\n",
+			wantTasks:  []string{canonicalHeader, "| 1.1 | Add `a|b` | | maybe | n |"},
+			decisionID: "1.1", decisionLine: 5, decisionHas: `status "maybe" is not recognised; left as is` + movedSuffix + "; the row was not repaired", decisionLacks: "needs moved"},
+		{name: "four-column duplicate keeps its status text",
+			tasks:       four + "| 1.1 | T | todo | n |\n",
+			archive:     canon + "| 1.1 | T | | DONE | |\n",
+			wantTasks:   []string{"| 1.1 | T | | todo | n |"},
+			wantArchive: []string{"| 1.1 | T | | DONE | |"},
+			decisionID:  "1.1", decisionLine: 5, decisionHas: "duplicate task id at TASKS.md:5, TASKS-archive.md:5; the archive copy at TASKS-archive.md:5 is likely stale" + movedSuffix},
+		{name: "needs table moves Needs into Notes",
+			tasks:      needs + "| 1.1 | T | maybe | 1.0, foo | n |\n",
+			wantTasks:  []string{"| 1.1 | T | | maybe | n; needs: 1.0; needs-text: foo |"},
+			decisionID: "1.1", decisionLine: 5, decisionHas: movedSuffix + " (needs moved into Notes); the row was not repaired"},
+		{name: "one extra cell becomes the new Notes column",
+			tasks:      "## Phase 1: P\n\n| # | Task | Status |\n|---|------|--------|\n| 1.1 | T | maybe | see `a|b` |\n",
+			wantTasks:  []string{"| 1.1 | T | | maybe | see `a|b` |"},
+			decisionID: "1.1", decisionLine: 5, decisionHas: movedSuffix + "; the row was not repaired"},
+		{name: "two extra cells in a table without Notes",
+			tasks:   "## Phase 1: P\n\n| # | Task | Status |\n|---|------|--------|\n| 1.1 | T | maybe | x | y |\n",
+			wantErr: "TASKS.md:5"},
+		{name: "needs moved beside a code-span pipe in Notes",
+			tasks:      needs + "| 1.1 | T | maybe | 1.0 | see `a|b` |\n",
+			wantTasks:  []string{"| 1.1 | T | | maybe | see `a|b`; needs: 1.0 |"},
+			decisionID: "1.1", decisionLine: 5, decisionHas: " (needs moved into Notes)"},
+		{name: "needs text with an escaped pipe stays escaped",
+			tasks:      needs + "| 1.1 | T | maybe | a\\|b | n |\n",
+			wantTasks:  []string{"| 1.1 | T | | maybe | n; needs-text: a\\|b |"},
+			decisionID: "1.1", decisionLine: 5, decisionHas: " (needs moved into Notes)"},
+		{name: "overflow in a table that must be converted",
+			tasks:   notesFirst + "| 1.1 | T | n | maybe | x |\n",
+			wantErr: "TASKS.md:5"},
+		{name: "repairable row without a decision is still repaired",
+			tasks:     canon + "| 1.1 | Add `a|b` | | TODO | |\n| 1.2 | T | | todo | |\n",
+			wantTasks: []string{"| 1.1 | Add `a\\|b` | | TODO | |", "| 1.2 | T | | TODO | was: todo |"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.wantErr != "" {
+				_, err := planMigrate([]byte(tt.tasks), []byte(tt.archive))
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) || !strings.Contains(err.Error(), "needs a decision") {
+					t.Fatalf("err = %v, want one naming %q and the decision", err, tt.wantErr)
+				}
+				return
+			}
+			plan, _ := migrateTwice(t, tt.tasks, tt.archive)
+			for _, c := range []struct {
+				doc  []byte
+				want []string
+			}{{plan.Tasks, tt.wantTasks}, {plan.Archive, tt.wantArchive}} {
+				lines := strings.Split(string(c.doc), "\n")
+				for _, w := range c.want {
+					if !slices.Contains(lines, w) {
+						t.Errorf("line %q missing from\n%s", w, c.doc)
+					}
+				}
+			}
+			for _, a := range tt.absent {
+				if slices.Contains(strings.Split(string(plan.Tasks), "\n"), a) {
+					t.Errorf("line %q must not appear", a)
+				}
+			}
+			var got []migrateChange
+			for _, d := range plan.Decisions {
+				if d.ID == tt.decisionID {
+					got = append(got, d)
+				}
+			}
+			if tt.decisionID == "" {
+				if len(plan.Decisions) != 0 {
+					t.Errorf("decisions = %+v, want none", plan.Decisions)
+				}
+				return
+			}
+			if len(got) != 1 {
+				t.Fatalf("decisions for %s = %+v", tt.decisionID, got)
+			}
+			if tt.decisionLine != 0 && got[0].Line != tt.decisionLine {
+				t.Errorf("decision line %d, want %d", got[0].Line, tt.decisionLine)
+			}
+			if !strings.Contains(got[0].Detail, tt.decisionHas) {
+				t.Errorf("detail %q lacks %q", got[0].Detail, tt.decisionHas)
+			}
+			if tt.decisionLacks != "" && strings.Contains(got[0].Detail, tt.decisionLacks) {
+				t.Errorf("detail %q must not contain %q", got[0].Detail, tt.decisionLacks)
+			}
+			for _, c := range plan.Changes {
+				if c.ID == tt.decisionID && (c.Kind == kindRows || c.Kind == kindStatus) {
+					t.Errorf("decision row also changed: %+v", c)
+				}
+			}
+			if plan.Stats.StatusesMapped != 0 {
+				t.Errorf("StatusesMapped = %d, want 0", plan.Stats.StatusesMapped)
+			}
+		})
+	}
+}
+
+// collapsedStubsLink fails the test for a collapsed stub in tasks that has no
+// archive phase with the same number and name.
+func collapsedStubsLink(t *testing.T, tasks, archive []byte) {
+	t.Helper()
+	tf, err := ParseTasks(tasks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	af, err := ParseTasks(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range tf.Phases {
+		if !p.Collapsed {
+			continue
+		}
+		found := false
+		for _, a := range af.Phases {
+			found = found || (a.Number == p.Number && a.Name == p.Name)
+		}
+		if !found {
+			t.Errorf("collapsed stub Phase %d: %s has no archive heading with that number and name", p.Number, p.Name)
+		}
 	}
 }

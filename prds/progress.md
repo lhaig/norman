@@ -173,3 +173,11 @@
 ## 2026-12-18 — 7.3 FR-3: when an id is in TASKS.md (not DONE) and TASKS-archive.md, the decision says the archive copy is likely stale — DONE
 
 - A duplicate id with exactly one TASKS.md copy (not DONE after status mapping) and one archive copy gets "; the archive copy at TASKS-archive.md:M is likely stale"; other duplicates keep the old text; advisor PASS; orchestrator reworded a comment and added two cases (1+2 copies, both in archive with the first not DONE) for two surviving mutations; 7 mutations GUARDED
+
+## 2026-12-18 — 7.4 FR-4: never repair a row listed under needs a decision in the same run; after --apply a second dry run is a no-op and every stub links to an existing archive heading — DONE
+
+- Rows with a decision (unrecognised status, duplicate id) are never repaired: kept byte-identical in canonical tables (verify exempts them by exact text), or only moved into the canonical columns in a converted table, with the decision saying so; migrate refuses with the line number only when a converted decision row has extra cells it would have to fold. Golden test checks every collapsed stub links to an archive phase and apply+dry run is a no-op. Advisor MINOR: orchestrator narrowed the refusal (one extra cell in a table without Notes moves as written), kept Notes raw when Needs moves in, added 4 cases, merged duplicated test and report code. All 31 phase 7 mutations GUARDED; dry run on all 31 projects rc=0, no project reaches the refusal
+- PATTERN: tooling - when code is renamed, re-check that each saved mutation still matches the source; a break that matches nothing passes and reads as SURVIVED
+- PATTERN: norman-state - a row that needs a decision is never also repaired; keep it as written, or only move its cells into the canonical columns, and say so in the decision
+- Sweep of Phase 7 (done during the tasks): invariants, 31 overlay mutations across the four tasks and the level-2 follow-up, all GUARDED; comments, one FR-4 citation removed from a test comment, no other task or phase references in the changed code.
+- Behaviour notes for upgrades: intent's "## Phase 48 & 53: ..." heading is now kept and listed as a decision instead of being renumbered; testdata short/want row 1.2 is no longer padded (it is a decision row).

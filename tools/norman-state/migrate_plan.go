@@ -108,10 +108,15 @@ type mFile struct {
 	heads  []*mHead
 	tabs   []*mTable
 	pseudo *mHead
+
+	dup   map[int]bool    // 0-based lines of rows whose task id is duplicated (set before rendering)
+	keep  map[string]bool // text of decision rows written exactly as in the input
+	moved map[int]string  // 0-based line -> decision suffix, for rows of a converted table
 }
 
 func scanMigrate(name string, data []byte) *mFile {
-	f := &mFile{name: name, pseudo: &mHead{line: -1, level: 2, text: "Tasks", first: -1}}
+	f := &mFile{name: name, pseudo: &mHead{line: -1, level: 2, text: "Tasks", first: -1},
+		dup: map[int]bool{}, keep: map[string]bool{}, moved: map[int]string{}}
 	f.lines, f.final = splitLines(data)
 	cur := f.pseudo
 	var tab *mTable
@@ -280,11 +285,16 @@ func phaseName(name string) string {
 // planMigrate computes the migrated TASKS.md and archive. It is a pure
 // function of its input. archive may be nil. It returns an error when a row
 // cannot be migrated safely or the result would not re-parse cleanly.
+//
+// A row listed under needs a decision (unrecognised status, duplicate task id)
+// is never repaired in the same run. The duplicates are found before any row
+// is rendered so migrateTable can tell.
 func planMigrate(tasksIn, archiveIn []byte) (*migratePlan, error) {
 	plan := &migratePlan{}
 	archive := scanMigrate("TASKS-archive.md", archiveIn)
 	tasks := scanMigrate("TASKS.md", tasksIn)
 	numberHeadings(archive, tasks, plan)
+	dups := findDuplicates([]*mFile{tasks, archive})
 	var err error
 	if plan.Archive, err = renderMigrated(archive, archiveIn, plan); err != nil {
 		return nil, err
@@ -292,9 +302,9 @@ func planMigrate(tasksIn, archiveIn []byte) (*migratePlan, error) {
 	if plan.Tasks, err = renderMigrated(tasks, tasksIn, plan); err != nil {
 		return nil, err
 	}
-	plan.reportDuplicates([]*mFile{tasks, archive})
+	plan.reportDuplicates(dups)
 	plan.Stats.Decisions = len(plan.Decisions)
-	if err := verifyMigrated(plan, tasksIn, archiveIn); err != nil {
+	if err := verifyMigrated(plan, tasksIn, archiveIn, map[string]map[string]bool{"TASKS.md": tasks.keep, "TASKS-archive.md": archive.keep}); err != nil {
 		return nil, err
 	}
 	sortChanges(plan.Changes)
@@ -311,13 +321,24 @@ func sortChanges(c []migrateChange) {
 	})
 }
 
-func (p *migratePlan) reportDuplicates(files []*mFile) {
-	type loc struct {
-		file string
-		line int
-		done bool
-	}
-	seen := map[string][]loc{}
+// dupLoc is one row carrying a task id.
+type dupLoc struct {
+	file *mFile
+	line int // 0-based
+	done bool
+}
+
+// dupEntry is a task id that appears on more than one row.
+type dupEntry struct {
+	id   string
+	locs []dupLoc
+}
+
+// findDuplicates lists the task ids that occur on more than one row, in order
+// of first appearance, and marks every such row in its file's dup set. The
+// empty id is not a duplicate.
+func findDuplicates(files []*mFile) []dupEntry {
+	seen := map[string][]dupLoc{}
 	var order []string
 	for _, f := range files {
 		for _, t := range f.tabs {
@@ -329,25 +350,52 @@ func (p *migratePlan) reportDuplicates(files []*mFile) {
 				// Reads the Status column as written. In a row with extra cells the
 				// status may sit elsewhere; that can only add or drop the stale hint.
 				done := parseStatusKind(mappedStatus(unescapeCell(cellAt(r.cells, t.lay.status)))) == StatusDone
-				seen[id] = append(seen[id], loc{f.name, r.line + 1, done})
+				seen[id] = append(seen[id], dupLoc{f, r.line, done})
 			}
 		}
 	}
+	var out []dupEntry
 	for _, id := range order {
-		l := seen[id]
-		if len(l) < 2 || id == "" {
-			continue
+		if l := seen[id]; len(l) > 1 && id != "" {
+			out = append(out, dupEntry{id, l})
+			for _, x := range l {
+				x.file.dup[x.line] = true
+			}
 		}
+	}
+	return out
+}
+
+// reportDuplicates lists each duplicate id as a decision. It runs after
+// rendering so the decision order does not change.
+func (p *migratePlan) reportDuplicates(dups []dupEntry) {
+	for _, d := range dups {
+		l := d.locs
 		var parts []string
+		suffix := ""
 		for _, x := range l {
-			parts = append(parts, fmt.Sprintf("%s:%d", x.file, x.line))
+			parts = append(parts, fmt.Sprintf("%s:%d", x.file.name, x.line+1))
+			if suffix == "" {
+				suffix = x.file.moved[x.line]
+			}
 		}
 		detail := "duplicate task id at " + strings.Join(parts, ", ")
-		if len(l) == 2 && l[0].file == "TASKS.md" && l[1].file == "TASKS-archive.md" && !l[0].done {
+		if len(l) == 2 && l[0].file.name == "TASKS.md" && l[1].file.name == "TASKS-archive.md" && !l[0].done {
 			detail += "; the archive copy at " + parts[1] + " is likely stale"
 		}
-		p.Decisions = append(p.Decisions, migrateChange{File: l[0].file, Line: l[0].line, Kind: kindDecision, ID: id, Detail: detail})
+		detail += suffix
+		p.Decisions = append(p.Decisions, migrateChange{File: l[0].file.name, Line: l[0].line + 1, Kind: kindDecision, ID: d.id, Detail: detail})
 	}
+}
+
+// convertedNote is appended to the decision of a row whose table was converted
+// to the canonical columns: the row was moved, not repaired.
+func convertedNote(needsMoved bool) string {
+	s := "; the table conversion only moved its cells into the canonical columns"
+	if needsMoved {
+		s += " (needs moved into Notes)"
+	}
+	return s + "; the row was not repaired"
 }
 
 // mappedStatus is the status migrate writes for raw: the mapped value, or the
@@ -438,6 +486,14 @@ func renderMigrated(f *mFile, orig []byte, plan *migratePlan) ([]byte, error) {
 }
 
 // migrateTable rewrites the header and rows of one task table.
+//
+// A decision row (duplicate id or unrecognised status) is never repaired. In
+// a table that is not converted its line is kept as written and recorded in
+// f.keep, so verifyMigrated accepts it even if it does not have five cells. In
+// a converted table the row is rebuilt by moving its cells into the canonical
+// columns only: status and Notes as written, no mapping, no escaping, a Needs
+// value moved into Notes. A row with extra cells in such a table cannot be
+// moved without folding, which is a repair, so migrate refuses.
 func migrateTable(f *mFile, t *mTable, repl map[int]string, add func(int, string, string, string), plan *migratePlan) error {
 	l := t.lay
 	rewrite := tableNeedsRewrite(t)
@@ -489,11 +545,39 @@ func migrateTable(f *mFile, t *mTable, repl map[int]string, add func(int, string
 		}
 		var was string
 		next, changed, ok := mapStatus(status)
+		needsIDs, needsText := parseNeeds(cells, l)
+		if len(needsText) > 0 {
+			add(r.line, kindNeeds, id, fmt.Sprintf("non-id Needs value kept in Notes as needs-text: %s", strings.Join(needsText, " ")))
+		}
+		if f.dup[r.line] || !ok {
+			detail := ""
+			if !ok {
+				detail = fmt.Sprintf("status %q is not recognised; left as is", status)
+			}
+			if !rewrite {
+				f.keep[f.lines[r.line]] = true
+			} else {
+				// One extra cell in a table without Notes can only be the note, so
+				// it moves into the new Notes column as written. More extra cells,
+				// or extra cells beside a Notes column, would have to be folded.
+				rawNotes := rawCell(f, r, cells, l.notes)
+				switch {
+				case len(r.cells) == l.width+1 && l.notes < 0:
+					rawNotes = *extra
+				case len(r.cells) > l.width:
+					return fmt.Errorf("%s:%d: row %s needs a decision and its table cannot be converted without repairing it (its extra cells would be folded); fix the row, then run migrate again", f.name, r.line+1, id)
+				}
+				rawNotes, moved := composeNotes(rawNotes, "", needsIDs, escapeCell(strings.Join(needsText, " ")))
+				f.moved[r.line] = convertedNote(moved)
+				repl[r.line] = renderRow([]string{rawCell(f, r, cells, l.id), rawCell(f, r, cells, l.task), rawCell(f, r, cells, l.prd), rawCell(f, r, cells, l.status), rawNotes})
+			}
+			if !ok {
+				plan.Decisions = append(plan.Decisions, migrateChange{File: f.name, Line: r.line + 1, Kind: kindDecision, ID: id,
+					Detail: detail + f.moved[r.line]})
+			}
+			continue
+		}
 		switch {
-		case !ok:
-			plan.Decisions = append(plan.Decisions, migrateChange{File: f.name, Line: r.line + 1, Kind: kindDecision, ID: id,
-				Detail: fmt.Sprintf("status %q is not recognised; left as is", status)})
-			next = status
 		case changed:
 			was = "was: " + strings.TrimSpace(status)
 			plan.Stats.StatusesMapped++
@@ -501,23 +585,7 @@ func migrateTable(f *mFile, t *mTable, repl map[int]string, add func(int, string
 		default:
 			next = strings.TrimSpace(status)
 		}
-		var needsIDs []string
-		var needsText []string
-		if l.needs >= 0 {
-			for _, tok := range strings.FieldsFunc(unescapeCell(cellAt(cells, l.needs)), func(c rune) bool { return c == ',' || c == ' ' || c == '\t' }) {
-				switch {
-				case tok == "-" || tok == "—":
-				case taskIDRe.FindString(tok) == tok:
-					needsIDs = append(needsIDs, tok)
-				default:
-					needsText = append(needsText, tok)
-				}
-			}
-		}
 		notes, noteChanged := composeNotes(notes, was, needsIDs, strings.Join(needsText, " "))
-		if len(needsText) > 0 {
-			add(r.line, kindNeeds, id, fmt.Sprintf("non-id Needs value kept in Notes as needs-text: %s", strings.Join(needsText, " ")))
-		}
 		if !rewrite && len(repair) == 0 && !changed && !noteChanged {
 			continue
 		}
@@ -531,6 +599,42 @@ func migrateTable(f *mFile, t *mTable, repl map[int]string, add func(int, string
 		repl[r.line] = renderRow(out)
 	}
 	return nil
+}
+
+// rawCell is cell i of r as written in the input. The scanner returns a code
+// span "|" escaped; a decision row is not repaired, so it gets the original
+// text back. A column the row lacks is empty.
+func rawCell(f *mFile, r mRow, cells []string, i int) string {
+	if i < 0 || i >= len(cells) {
+		return ""
+	}
+	if !r.spanPipes || i >= len(r.starts) {
+		return cells[i]
+	}
+	line := strings.TrimSpace(f.lines[r.line])
+	end := r.end
+	if i+1 < len(r.starts) {
+		end = r.starts[i+1] - 1
+	}
+	return strings.TrimSpace(line[r.starts[i]:end])
+}
+
+// parseNeeds splits the Needs cell of a row into task ids and other words. A
+// table without a Needs column has neither.
+func parseNeeds(cells []string, l *layout) (ids, text []string) {
+	if l.needs < 0 {
+		return nil, nil
+	}
+	for _, tok := range strings.FieldsFunc(unescapeCell(cellAt(cells, l.needs)), func(c rune) bool { return c == ',' || c == ' ' || c == '\t' }) {
+		switch {
+		case tok == "-" || tok == "—":
+		case taskIDRe.FindString(tok) == tok:
+			ids = append(ids, tok)
+		default:
+			text = append(text, tok)
+		}
+	}
+	return ids, text
 }
 
 // rowCellEnd returns the offset in line where the text before cell i ends:
@@ -626,7 +730,9 @@ func describeTable(t *mTable) string {
 // verifyMigrated re-reads the output the way every other command does. It
 // refuses a result that does not parse, still has task rows outside a phase,
 // has other than five cells in a row, or whose task ids differ from the input.
-func verifyMigrated(p *migratePlan, tasksIn, archiveIn []byte) error {
+// A decision row kept as written (keep, by file and exact line text) is exempt
+// from the five-cell check; every other row is held to it.
+func verifyMigrated(p *migratePlan, tasksIn, archiveIn []byte, keep map[string]map[string]bool) error {
 	for _, c := range []struct {
 		name    string
 		in, out []byte
@@ -661,7 +767,7 @@ func verifyMigrated(p *migratePlan, tasksIn, archiveIn []byte) error {
 			return fmt.Errorf("%s: task ids changed by migration (%d before, %d after)", c.name, len(idsIn), len(idsOut))
 		}
 		p.Stats.RowsAfter += len(idsOut)
-		for _, t := range scanMigrate(c.name, c.out).tabs {
+		for _, t := range out.tabs {
 			if len(t.rows) == 0 {
 				continue
 			}
@@ -669,7 +775,7 @@ func verifyMigrated(p *migratePlan, tasksIn, archiveIn []byte) error {
 				return fmt.Errorf("%s:%d: migrated table is not in the canonical layout", c.name, t.hdr+1)
 			}
 			for _, r := range t.rows {
-				if len(r.cells) != 5 {
+				if len(r.cells) != 5 && !keep[c.name][out.lines[r.line]] {
 					return fmt.Errorf("%s:%d: migrated row has %d cells, want 5", c.name, r.line+1, len(r.cells))
 				}
 			}
