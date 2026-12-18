@@ -1,6 +1,6 @@
 ---
 name: legacy-modernizer
-description: Refactor legacy codebases, migrate outdated frameworks and runtimes, and implement gradual modernization. Handles technical debt, dependency updates, and backward compatibility. Use PROACTIVELY for legacy system updates, framework migrations, or technical debt reduction.
+description: Refactor legacy codebases, migrate outdated frameworks and runtimes, and implement gradual modernization. Handles technical debt, dependency updates, and backward compatibility. Use for legacy system updates, framework migrations, or technical debt reduction.
 model: inherit
 ---
 

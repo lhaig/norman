@@ -1,6 +1,6 @@
 ---
 name: payment-integration
-description: Integrate payments and billing with Mollie (payment processing) and Vatly (merchant of record for EU SaaS). Handles checkout flows, subscriptions, webhooks, SEPA, iDEAL, VAT, PSD2/SCA and GDPR. Use PROACTIVELY when implementing payments, billing, subscriptions, or tax-compliant checkout.
+description: Integrate payments and billing with Mollie (payment processing) and Vatly (merchant of record for EU SaaS). Handles checkout flows, subscriptions, webhooks, SEPA, iDEAL, VAT, PSD2/SCA and GDPR. Use when implementing payments, billing, subscriptions, or tax-compliant checkout.
 model: inherit
 ---
 

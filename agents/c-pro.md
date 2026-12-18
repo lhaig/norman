@@ -1,6 +1,6 @@
 ---
 name: c-pro
-description: Write efficient, correct C with proper memory management, POSIX system calls, and modern C23 features where the toolchain allows. Handles embedded systems, kernel-adjacent code, and performance-critical paths. Use PROACTIVELY for C optimization, memory issues, or systems programming.
+description: Write efficient, correct C with proper memory management, POSIX system calls, and modern C23 features where the toolchain allows. Handles embedded systems, kernel-adjacent code, and performance-critical paths. Use for C optimization, memory issues, or systems programming.
 model: inherit
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: frontend-developer
-description: Build server-rendered frontends with Go html/template, htmx and Alpine.js: page layouts, template composition, forms, responsive CSS, accessibility and i18n. Use PROACTIVELY when creating pages, layouts, forms or components, or fixing frontend issues in an htmx-style app. Hand deep htmx swap or Alpine scoping problems to htmx-alpine-pro.
+description: Build server-rendered frontends with Go html/template, htmx and Alpine.js: page layouts, template composition, forms, responsive CSS, accessibility and i18n. Use when creating pages, layouts, forms or components, or fixing frontend issues in an htmx-style app. Hand deep htmx swap or Alpine scoping problems to htmx-alpine-pro.
 model: inherit
 ---
 

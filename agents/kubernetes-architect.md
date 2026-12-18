@@ -1,6 +1,6 @@
 ---
 name: kubernetes-architect
-description: Design cloud-native infrastructure with Kubernetes at its core across AWS/Azure/GCP and hybrid environments. Implement GitOps workflows, OpenGitOps principles, and cloud-native patterns. Masters EKS, AKS, GKE, and self-managed clusters. Handles service mesh, observability, and progressive delivery. Use PROACTIVELY for Kubernetes architecture, GitOps implementation, or cloud-native transformation.
+description: Design cloud-native infrastructure with Kubernetes at its core across AWS/Azure/GCP and hybrid environments. Implement GitOps workflows, OpenGitOps principles, and cloud-native patterns. Masters EKS, AKS, GKE, and self-managed clusters. Handles service mesh, observability, and progressive delivery. Use for Kubernetes architecture, GitOps implementation, or cloud-native transformation.
 model: inherit
 ---
 

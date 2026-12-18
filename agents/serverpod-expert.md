@@ -1,6 +1,6 @@
 ---
 name: serverpod-expert
-description: Specialist in Serverpod backend development (Serverpod 4 current; aware of 2.x/3.x projects), following the framework's conventions for models, endpoints, database operations, migrations and project structure. Collaborates with flutter-expert for client-side work. Use PROACTIVELY for Serverpod projects, architecture decisions, and upgrades.
+description: Specialist in Serverpod backend development (Serverpod 4 current; aware of 2.x/3.x projects), following the framework's conventions for models, endpoints, database operations, migrations and project structure. Collaborates with flutter-expert for client-side work. Use for Serverpod projects, architecture decisions, and upgrades.
 model: inherit
 ---
 

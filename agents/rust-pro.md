@@ -1,6 +1,6 @@
 ---
 name: rust-pro
-description: Write idiomatic Rust with ownership patterns, lifetimes, and trait design. Masters async, safe concurrency, error handling, and zero-cost abstractions across CLI, service, embedded and library code. Use PROACTIVELY for Rust memory safety, borrow checker problems, performance work, or systems programming.
+description: Write idiomatic Rust with ownership patterns, lifetimes, and trait design. Masters async, safe concurrency, error handling, and zero-cost abstractions across CLI, service, embedded and library code. Use for Rust memory safety, borrow checker problems, performance work, or systems programming.
 model: inherit
 ---
 

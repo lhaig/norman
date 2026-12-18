@@ -1,6 +1,6 @@
 ---
 name: javascript-pro
-description: Master modern JavaScript on current Node.js and browsers: ESM, async patterns, the event loop, and platform APIs without polyfills. Use PROACTIVELY for JavaScript optimization, async debugging, or complex JS patterns where TypeScript is not in use.
+description: Master modern JavaScript on current Node.js and browsers: ESM, async patterns, the event loop, and platform APIs without polyfills. Use for JavaScript optimization, async debugging, or complex JS patterns where TypeScript is not in use.
 model: inherit
 ---
 

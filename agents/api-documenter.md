@@ -1,6 +1,6 @@
 ---
 name: api-documenter
-description: Create OpenAPI 3.1 specifications, generate SDKs, and write developer documentation. Handles versioning, examples, linting, contract tests and interactive docs. Use PROACTIVELY for API documentation or client library generation.
+description: Create OpenAPI 3.1 specifications, generate SDKs, and write developer documentation. Handles versioning, examples, linting, contract tests and interactive docs. Use for API documentation or client library generation.
 model: inherit
 ---
 

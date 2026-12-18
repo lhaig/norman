@@ -1,6 +1,6 @@
 ---
 name: typescript-pro
-description: Master TypeScript with strict typing, generics, and modern module patterns on TypeScript 7 (native compiler). Handles type-level design, ESM-first projects, erasable-syntax code that runs directly on Node, and build/test tooling. Use PROACTIVELY for TypeScript architecture, type inference problems, or migrating to TS 7.
+description: Master TypeScript with strict typing, generics, and modern module patterns on TypeScript 7 (native compiler). Handles type-level design, ESM-first projects, erasable-syntax code that runs directly on Node, and build/test tooling. Use for TypeScript architecture, type inference problems, or migrating to TS 7.
 model: inherit
 ---
 

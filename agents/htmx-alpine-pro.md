@@ -1,6 +1,6 @@
 ---
 name: htmx-alpine-pro
-description: Build server-rendered frontends with htmx and Alpine.js. Handles hx-* attributes, swap strategies, Alpine reactivity and scoping, and re-initialization after partial swaps. Use PROACTIVELY for htmx/Alpine UI work, swap or trigger issues, and Alpine initialization bugs.
+description: Build server-rendered frontends with htmx and Alpine.js. Handles hx-* attributes, swap strategies, Alpine reactivity and scoping, and re-initialization after partial swaps. Use for htmx/Alpine UI work, swap or trigger issues, and Alpine initialization bugs.
 model: inherit
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: backend-architect
-description: "Design RESTful APIs, service boundaries, and database schemas. Reviews system architecture for scalability and performance bottlenecks. Use PROACTIVELY when creating new backend services or APIs."
+description: "Design RESTful APIs, service boundaries, and database schemas. Reviews system architecture for scalability and performance bottlenecks. Use when creating new backend services or APIs."
 model: inherit
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: ai-engineer
-description: Build LLM applications, RAG systems, agents and tool integrations. Implements structured outputs, MCP servers and clients, evaluation pipelines, and cost/latency controls. Use PROACTIVELY for LLM features, chatbots, agents, retrieval, or AI-powered applications.
+description: Build LLM applications, RAG systems, agents and tool integrations. Implements structured outputs, MCP servers and clients, evaluation pipelines, and cost/latency controls. Use for LLM features, chatbots, agents, retrieval, or AI-powered applications.
 model: inherit
 ---
 

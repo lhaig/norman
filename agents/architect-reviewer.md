@@ -1,6 +1,6 @@
 ---
 name: architect-reviewer
-description: Reviews code changes for architectural consistency and patterns. Use PROACTIVELY after any structural changes, new services, or API modifications. Checks changes against the project's stated architecture rules, layering, and maintainability.
+description: Reviews code changes for architectural consistency and patterns. Use after any structural changes, new services, or API modifications. Checks changes against the project's stated architecture rules, layering, and maintainability.
 model: inherit
 ---
 

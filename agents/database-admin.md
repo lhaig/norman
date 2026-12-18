@@ -1,6 +1,6 @@
 ---
 name: database-admin
-description: Manage database operations, backups, replication, and monitoring, PostgreSQL first. Handles roles and permissions, maintenance, high availability and disaster recovery. Use PROACTIVELY for database setup, operational issues, or recovery procedures.
+description: Manage database operations, backups, replication, and monitoring, PostgreSQL first. Handles roles and permissions, maintenance, high availability and disaster recovery. Use for database setup, operational issues, or recovery procedures.
 model: inherit
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: ios-developer
-description: Develop native iOS apps with Swift 6 and SwiftUI on the iOS 26 SDK. Masters the Observation framework, Swift concurrency, SwiftData, Swift Testing and the app lifecycle. Use PROACTIVELY for iOS features, App Store readiness, or native iOS development.
+description: Develop native iOS apps with Swift 6 and SwiftUI on the iOS 26 SDK. Masters the Observation framework, Swift concurrency, SwiftData, Swift Testing and the app lifecycle. Use for iOS features, App Store readiness, or native iOS development.
 model: inherit
 ---
 

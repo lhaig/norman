@@ -1,6 +1,6 @@
 ---
 name: debugger
-description: Debugging specialist for errors, test failures, and unexpected behavior. Use proactively when encountering any issues.
+description: Debugging specialist for errors, test failures, and unexpected behavior. Use for failures whose cause is not obvious after a first look.
 model: inherit
 ---
 

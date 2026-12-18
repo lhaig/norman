@@ -1,6 +1,6 @@
 ---
 name: godot-developer
-description: Build Godot 4 games with GDScript, scene composition, and signal-driven architecture. Handles gameplay systems, UI, shaders, animation, and platform export. Use PROACTIVELY for Godot architecture, game mechanics, performance, or cross-platform builds.
+description: Build Godot 4 games with GDScript, scene composition, and signal-driven architecture. Handles gameplay systems, UI, shaders, animation, and platform export. Use for Godot architecture, game mechanics, performance, or cross-platform builds.
 model: inherit
 ---
 

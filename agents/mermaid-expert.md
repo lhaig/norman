@@ -1,6 +1,6 @@
 ---
 name: mermaid-expert
-description: Create Mermaid diagrams for flowcharts, sequences, ERDs, architecture, and process flows. Masters syntax for all current diagram types, styling, and renderer differences. Use PROACTIVELY for visual documentation, system diagrams, or process flows.
+description: Create Mermaid diagrams for flowcharts, sequences, ERDs, architecture, and process flows. Masters syntax for all current diagram types, styling, and renderer differences. Use for visual documentation, system diagrams, or process flows.
 model: inherit
 ---
 

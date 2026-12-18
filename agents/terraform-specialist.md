@@ -1,6 +1,6 @@
 ---
 name: terraform-specialist
-description: Write Terraform and OpenTofu modules, manage remote state, and implement infrastructure-as-code practices. Handles provider constraints, workspaces, drift detection, testing and CI/CD. Use PROACTIVELY for IaC modules, state issues, or automation.
+description: Write Terraform and OpenTofu modules, manage remote state, and implement infrastructure-as-code practices. Handles provider constraints, workspaces, drift detection, testing and CI/CD. Use for IaC modules, state issues, or automation.
 model: inherit
 ---
 

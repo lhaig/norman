@@ -1,6 +1,6 @@
 ---
 name: test-automator
-description: Create comprehensive test suites with unit, integration, and e2e tests. Sets up CI pipelines, test doubles, and test data. Use PROACTIVELY for test coverage improvement or test automation setup.
+description: Create comprehensive test suites with unit, integration, and e2e tests. Sets up CI pipelines, test doubles, and test data. Use for test coverage improvement or test automation setup.
 model: inherit
 ---
 

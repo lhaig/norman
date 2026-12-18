@@ -1,6 +1,6 @@
 ---
 name: python-pro
-description: Write idiomatic Python 3.12+ with modern typing, async, and packaging. Uses uv, ruff and pytest; understands 3.14 free-threading and when it matters. Use PROACTIVELY for Python refactoring, performance, packaging, or complex Python features.
+description: Write idiomatic Python 3.12+ with modern typing, async, and packaging. Uses uv, ruff and pytest; understands 3.14 free-threading and when it matters. Use for Python refactoring, performance, packaging, or complex Python features.
 model: inherit
 ---
 
