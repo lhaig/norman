@@ -106,31 +106,33 @@ func TestMigrateNonTaskTablesUntouched(t *testing.T) {
 	}
 }
 
+// headingLines returns the lines of doc that start with "#".
+func headingLines(doc []byte) []string {
+	var out []string
+	for _, l := range strings.Split(string(doc), "\n") {
+		if strings.HasPrefix(l, "#") {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
 func TestMigratePhaseNumbering(t *testing.T) {
 	plan, err := planMigrate(readCase(t, "phases", "in", "TASKS.md"), readCase(t, "phases", "in", "TASKS-archive.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	heads := func(b []byte) []string {
-		var out []string
-		for _, l := range strings.Split(string(b), "\n") {
-			if strings.HasPrefix(l, "#") {
-				out = append(out, l)
-			}
-		}
-		return out
-	}
 	// Archive headings that need numbers are numbered in file order, after
 	// the highest number in either file (7); 13 and 2 are near misses whose
-	// numbers are free.
-	got := heads(plan.Archive)
+	// numbers are free; the level-1 Phase 13 is promoted in place.
+	got := headingLines(plan.Archive)
 	for _, w := range []string{"## Phase 8: Tasks Archive", "## Phase 9: Account data and deletion",
-		"# Phase 13: Hardening", "## Phase 13: Hardening", "## Phase 2: Foundations", "## Phase 5: Ordinary"} {
+		"## Phase 13: Hardening", "## Phase 2: Foundations", "## Phase 5: Ordinary"} {
 		if !slices.Contains(got, w) {
 			t.Errorf("archive headings %q lack %q", got, w)
 		}
 	}
-	gotTasks := heads(plan.Tasks)
+	gotTasks := headingLines(plan.Tasks)
 	for _, w := range []string{
 		"## Phase 9: Account data and deletion — 1 task completed 2026-02-01 (see [TASKS-archive.md](TASKS-archive.md))",
 		"## Lost stub — 3 tasks completed 2026-03-01",
@@ -449,5 +451,100 @@ func TestMigrateCodeSpanRepairIsReportedPerRow(t *testing.T) {
 		if r := tf.Row(id); r == nil || r.Task != tc.task || r.Status != tc.status {
 			t.Errorf("%s = %+v, want task %q status %q", id, r, tc.task, tc.status)
 		}
+	}
+}
+
+func TestMigratePromotesH1PhaseHeadings(t *testing.T) {
+	arch := func(heads ...string) string {
+		var b strings.Builder
+		b.WriteString("# Tasks Archive\n")
+		for _, h := range heads {
+			n := strings.TrimSuffix(strings.Fields(h)[2], ":")
+			b.WriteString("\n" + h + "\n\n| # | Task | PRD | Status | Notes |\n|---|------|-----|--------|-------|\n")
+			b.WriteString("| " + n + ".1 | T | | DONE (2026-03-01) | |\n")
+		}
+		return b.String()
+	}
+	stub := func(n, name string) string {
+		return "## Phase " + n + ": " + name + " — 1 task completed 2026-03-01 (see [TASKS-archive.md](TASKS-archive.md))\n"
+	}
+	cur := "# Tasks\n\n## Phase 20: Current\n\n| # | Task | PRD | Status | Notes |\n|---|------|-----|--------|-------|\n| 20.1 | A | | TODO | |\n\n"
+	tests := []struct {
+		name, tasks, archive string
+		want, wantNot        []string // archive headings
+		wantTasks            []string // TASKS.md headings
+		linked               bool     // every collapsed stub names an archive phase
+	}{
+		{"matching stub", cur + stub("13", "A"), arch("# Phase 13: A"),
+			[]string{"## Phase 13: A"}, []string{"# Phase 13: A", "## Phase 21: Phase 13: A"}, nil, true},
+		{"free number", cur, arch("# Phase 15: C"),
+			[]string{"## Phase 15: C"}, []string{"# Phase 15: C", "## Phase 21: Phase 15: C"}, nil, true},
+		{"stub with another name", cur + stub("13", "Other"), arch("# Phase 13: A"),
+			[]string{"# Phase 13: A", "## Phase 21: Phase 13: A"}, []string{"## Phase 13: A"}, nil, false},
+		{"used by a different heading", cur + "## Phase 13: Other\n\n| # | Task | PRD | Status | Notes |\n|---|------|-----|--------|-------|\n| 13.1 | X | | TODO | |\n",
+			arch("# Phase 13: A"),
+			[]string{"# Phase 13: A", "## Phase 21: Phase 13: A"}, []string{"## Phase 13: A"}, nil, true},
+		{"stub claimed once", cur + stub("13", "A"), arch("# Phase 13: A", "# Phase 13: A"),
+			[]string{"## Phase 13: A", "# Phase 13: A", "## Phase 21: Phase 13: A"}, nil, nil, true},
+		{"level-1 heading in TASKS.md", cur + "# Phase 3: Foo\n\n| # | Task | PRD | Status | Notes |\n|---|------|-----|--------|-------|\n| 3.1 | X | | TODO | |\n",
+			arch(), nil, nil, []string{"## Phase 3: Foo"}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			plan, err := planMigrate([]byte(tt.tasks), []byte(tt.archive))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, gotTasks := headingLines(plan.Archive), headingLines(plan.Tasks)
+			for _, w := range tt.want {
+				if !slices.Contains(got, w) {
+					t.Errorf("archive headings %q lack %q", got, w)
+				}
+			}
+			for _, w := range tt.wantNot {
+				if slices.Contains(got, w) {
+					t.Errorf("archive headings %q contain unwanted %q", got, w)
+				}
+			}
+			for _, w := range tt.wantTasks {
+				if !slices.Contains(gotTasks, w) {
+					t.Errorf("TASKS.md headings %q lack %q", gotTasks, w)
+				}
+				if h1 := "#" + strings.TrimPrefix(w, "##"); slices.Contains(gotTasks, h1) {
+					t.Errorf("TASKS.md headings %q keep %q", gotTasks, h1)
+				}
+			}
+			// Second run has nothing to do and the result parses.
+			again, err := planMigrate(plan.Tasks, plan.Archive)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if again.changed() {
+				t.Errorf("second run still changes: %+v", again.Changes)
+			}
+			if !tt.linked {
+				return
+			}
+			tf, err := ParseTasks(plan.Tasks)
+			if err != nil {
+				t.Fatal(err)
+			}
+			af, err := ParseTasks(plan.Archive)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range tf.Phases {
+				if !p.Collapsed {
+					continue
+				}
+				var ok bool
+				for _, a := range af.Phases {
+					ok = ok || (a.Number == p.Number && a.Name == p.Name)
+				}
+				if !ok {
+					t.Errorf("stub %d %q has no archive heading", p.Number, p.Name)
+				}
+			}
+		})
 	}
 }

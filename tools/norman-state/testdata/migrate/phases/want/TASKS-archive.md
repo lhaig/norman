@@ -11,7 +11,6 @@
 |---|------|-----|--------|-------|
 | 1.1 | Delete | | DONE (2026-02-01) | |
 
-# Phase 13: Hardening
 ## Phase 13: Hardening
 
 | # | Task | PRD | Status | Notes |

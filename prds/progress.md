@@ -155,3 +155,9 @@
 ## 2026-12-18 - fix: "|" inside a code span in an older task row
 - A row with an unescaped "|" inside backticks in its Task cell had too many cells; migrate folded the overflow into Notes, shifting PRD and Status (qm 34.4 was fixed by hand; deal-flow 4.1 and conary 5.9a were pending). The table scanner now retries such a row with pipes inside code spans read as text, and takes that split when it has no fewer cells than the header; migrate writes them as "\|" and reports 'escaped "|" inside a code span'. A last-column Notes cell keeps its raw text in the reader, so start/done still leave old Notes pipes as written. Dry run on all 32 projects: only deal-flow 4.1 and conary 5.9a change, each losing a false decision; --apply on copies: second run no-op, no warnings. 8 mutations GUARDED.
 - Check of the six projects upgraded 2026-12-18 (bongo, nectvia, adsysop, havencast, boathouse, qm): no task ids lost, no duplicate ids, no config.md lines removed, migrate no-op, no status warnings; hand-resolved decisions keep the original text as 'was: ...'.
+
+## 2026-12-18 — 7.1 FR-1: promote an archive `# Phase N: Name` to `## Phase N: Name` in place when N is free or used only by the matching TASKS.md stub; no new number, no inserted heading — DONE
+
+- Archive "# Phase N: Name" promoted in place when N is free or held only by the matching TASKS.md stub (claimed once); advisor MINOR, all 3 test issues fixed by orchestrator; 7 mutations GUARDED, level-1 restriction kept per FR-1 (level-2 near miss with matching stub still renumbered, raised with user)
+- PATTERN: norman-state - numberHeadings tracks a held count and stub name per number; extend that map for new heading-number rules instead of adding parallel bookkeeping
+- PATTERN: testing - gate table-test assertions on explicit boolean fields, never on substrings of the case name

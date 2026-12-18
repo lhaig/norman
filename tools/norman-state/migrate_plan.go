@@ -70,6 +70,7 @@ type mHead struct {
 	newNum  int    // phase number assigned, 0 when untouched
 	newText string // heading text to write after "Phase N: "
 	stub    bool
+	promote bool // level-1 "# Phase N: Name" rewritten in place as "## Phase N: Name"
 }
 
 type mRow struct {
@@ -169,10 +170,22 @@ func (f *mFile) allHeads() []*mHead {
 // number found in either file. It returns changes keyed by file.
 func numberHeadings(archive, tasks *mFile, plan *migratePlan) {
 	used := map[int]bool{}
-	for _, f := range []*mFile{archive, tasks} {
+	// held counts the valid headings per number; stubName is the name of a
+	// TASKS.md collapsed stub, so a level-1 archive heading can claim a number
+	// held only by its own stub.
+	held := map[int]int{}
+	stubName := map[int]string{}
+	for fi, f := range []*mFile{archive, tasks} {
 		for _, h := range f.heads {
-			if h.valid {
-				used[h.num] = true
+			if !h.valid {
+				continue
+			}
+			used[h.num] = true
+			held[h.num]++
+			if fi == 1 {
+				if m := phaseHeadingRe.FindStringSubmatch("## " + h.text); m != nil && phaseName(m[2]) != m[2] {
+					stubName[h.num] = strings.TrimSpace(phaseName(m[2]))
+				}
 			}
 		}
 	}
@@ -203,8 +216,18 @@ func numberHeadings(archive, tasks *mFile, plan *migratePlan) {
 			case h.rows > 0:
 				h.newText = h.text
 				if m := nearMissRe.FindStringSubmatch(h.text); m != nil {
-					if n, _ := strconv.Atoi(m[1]); !used[n] {
+					n, _ := strconv.Atoi(m[1])
+					name := strings.TrimSpace(m[2])
+					stubOnly := held[n] == 1 && stubName[n] != "" && stubName[n] == name
+					switch {
+					case !used[n]:
 						h.newNum, h.newText = n, m[2]
+						h.promote = h.level == 1 && h.line >= 0
+					case stubOnly && h.level == 1 && h.line >= 0:
+						h.newNum, h.newText, h.promote = n, m[2], true
+						held[n]++ // claimed: a second heading must not reuse it
+					}
+					if h.newNum != 0 {
 						used[n] = true
 					}
 				}
@@ -345,6 +368,10 @@ func renderMigrated(f *mFile, orig []byte, plan *migratePlan) ([]byte, error) {
 			before[h.first] = append(before[h.first], heading, "")
 			plan.Stats.PhasesAdded++
 			add(h.first, kindHeading, "", fmt.Sprintf("task rows before any heading: insert %q above the table", heading))
+		case h.promote:
+			repl[h.line] = heading
+			plan.Stats.HeadingsNormalised++
+			add(h.line, kindHeading, "", fmt.Sprintf("%q -> %q (promoted in place)", "# "+h.text, heading))
 		case h.level == 1:
 			after[h.line] = append(after[h.line], heading)
 			plan.Stats.PhasesAdded++
