@@ -147,3 +147,7 @@
 
 - make norman-state target; norman/scripts/check-norman-state.sh (missing / not on PATH / no version / stale vs last tools/norman-state commit -> prints build command, exit 1; no git checkout -> note, exit 0); SKILL.md and continue.md call it before the first norman-state call; tools/check-norman-state.test.sh (17 cases, 4 mutations guarded)
 - PATTERN: tooling - compare the binary against the last commit that touched its source (merge-base --is-ancestor), not the repo HEAD, so doc-only pulls do not force a rebuild
+
+## 2026-12-18 - fix: config.md free text (corrects a 6.2 deviation)
+- 6.2 skipped the whole config step when config.md had free text, and upgrade and config-check errored; that blocked upgrades on 11 of 32 projects. ParseConfig now keeps non key: value lines (prose, indented lines, code blocks) as text and reports them as "kept as text"; "- key: value" list lines count as keys (deal-flow writes its settings that way, so they would otherwise have been added twice). Dry-run upgrade on all 30 projects with a config.md: rc=0, files unchanged, no key added that already exists in some form. 11 mutations of the new rules all GUARDED.
+- PATTERN: parsing - when reading a hand-edited file, keep lines you do not understand as written and report them; never fail or skip the whole file over one line

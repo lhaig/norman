@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 func init() {
@@ -38,16 +39,18 @@ type upgradeFix struct {
 //
 //	{"add":[{"section","key","value","comment"}],
 //	 "correct":[{"key","from","to","reason"}],
-//	 "project_missing":[...], "unknown":[...],
+//	 "project_missing":[...], "unknown":[...], "text_lines":[...],
 //	 "applied":bool, "fix_invalid":bool}
 //
 // project_missing keys are never written. unknown keys are only flagged.
-// Arrays are never null.
+// text_lines are the line ranges of free text, kept as written. Arrays are
+// never null.
 type upgradePlan struct {
 	Add            []upgradeAdd `json:"add"`
 	Correct        []upgradeFix `json:"correct"`
 	ProjectMissing []string     `json:"project_missing"`
 	Unknown        []string     `json:"unknown"`
+	TextLines      []string     `json:"text_lines"`
 	Applied        bool         `json:"applied"`
 	FixInvalid     bool         `json:"fix_invalid"`
 }
@@ -73,6 +76,7 @@ func buildUpgradePlan(c *Config) upgradePlan {
 		Correct:        []upgradeFix{},
 		ProjectMissing: projectKeys(r.Missing),
 		Unknown:        strs(slices.Clone(r.Unknown)),
+		TextLines:      c.TextLines(),
 	}
 	fix := map[string]upgradeFix{}
 	for _, i := range r.Invalid {
@@ -161,11 +165,7 @@ func runUpgrade(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "upgrade: %v\n", err)
 		return 1
 	}
-	cfg, err := ParseConfig(orig)
-	if err != nil {
-		fmt.Fprintf(stderr, "upgrade: %v\n", err)
-		return 1
-	}
+	cfg := ParseConfig(orig)
 	plan := buildUpgradePlan(cfg)
 	plan.FixInvalid = fixInvalid
 	if apply {
@@ -210,6 +210,9 @@ func printUpgradePlan(w io.Writer, p upgradePlan, apply bool) {
 	for _, k := range p.Unknown {
 		fmt.Fprintf(w, "unknown (left alone): %s\n", k)
 	}
+	if len(p.TextLines) > 0 {
+		fmt.Fprintln(w, textLinesNote(p.TextLines))
+	}
 	switch {
 	case len(p.Add) == 0 && len(p.Correct) == 0:
 		fmt.Fprintln(w, "nothing to change")
@@ -218,4 +221,10 @@ func printUpgradePlan(w io.Writer, p upgradePlan, apply bool) {
 	case !p.FixInvalid && len(p.Correct) > 0:
 		fmt.Fprintln(w, "invalid values left alone; add --fix-invalid to correct them")
 	}
+}
+
+// textLinesNote reports the free-text lines of config.md, which are kept as
+// written. A key missing its colon shows up here.
+func textLinesNote(lines []string) string {
+	return "kept as text (not key: value): config.md line " + strings.Join(lines, ", ")
 }

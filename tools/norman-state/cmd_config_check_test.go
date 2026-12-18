@@ -55,7 +55,11 @@ func TestConfigCheck(t *testing.T) {
 		{name: "invalid enum", config: strings.Replace(real, "advisor_mode: always", "advisor_mode: sometimes", 1),
 			wantOut: []string{`invalid: advisor_mode = "sometimes" (must be one of always | auto | never)`}},
 		{name: "unknown key", config: real + "extra_key: 1\n", wantOut: []string{"unknown: extra_key"}},
-		{name: "unparsable", config: real + "this is prose\n", wantCode: 1, wantErr: "line"},
+		// real-config.md has 30 lines, so the prose line is line 31; free text
+		// does not make the config stale.
+		{name: "free text is kept and reported", config: real + "this is prose\n",
+			wantOut:  []string{"kept as text (not key: value): config.md line 31\n", "config.md is current"},
+			wantJSON: configCheckResult{OK: true}},
 		{name: "no file", noFile: true, wantCode: 1, wantErr: "prds/config.md not found"},
 	}
 	for _, tt := range tests {
@@ -76,10 +80,6 @@ func TestConfigCheck(t *testing.T) {
 			}
 			if !strings.Contains(errOut, tt.wantErr) {
 				t.Errorf("stderr %q lacks %q", errOut, tt.wantErr)
-			}
-			if tt.wantErr == "line" && !strings.Contains(errOut, "line 31") {
-				// real-config.md has 30 lines, so the prose line is line 31.
-				t.Errorf("stderr %q should name the line", errOut)
 			}
 			if tt.wantCode != 0 {
 				return

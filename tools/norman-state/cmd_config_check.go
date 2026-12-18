@@ -18,16 +18,18 @@ func init() {
 // configCheckResult is the --json output of config-check:
 //
 //	{"missing":[...],"project_missing":[...],"invalid":[{"key","value","reason"}],
-//	 "unknown":[...],"ok":bool}
+//	 "unknown":[...],"text_lines":[...],"ok":bool}
 //
 // missing lists every absent schema key; project_missing is the subset that
 // are project keys (name, repo, created, build, test, lint) and have no
-// default. Arrays are never null.
+// default. text_lines are the free-text line ranges, which never affect ok.
+// Arrays are never null.
 type configCheckResult struct {
 	Missing        []string       `json:"missing"`
 	ProjectMissing []string       `json:"project_missing"`
 	Invalid        []invalidIssue `json:"invalid"`
 	Unknown        []string       `json:"unknown"`
+	TextLines      []string       `json:"text_lines"`
 	OK             bool           `json:"ok"`
 }
 
@@ -47,8 +49,10 @@ func projectKeys(keys []string) []string {
 	return out
 }
 
-func newConfigCheckResult(r Report) configCheckResult {
+func newConfigCheckResult(c *Config) configCheckResult {
+	r := c.Validate()
 	res := configCheckResult{
+		TextLines:      c.TextLines(),
 		Missing:        strs(slices.Clone(r.Missing)),
 		ProjectMissing: projectKeys(r.Missing),
 		Invalid:        []invalidIssue{},
@@ -76,9 +80,12 @@ func runConfigCheck(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "config-check: %v\n", err)
 		return 1
 	}
-	res := newConfigCheckResult(cfg.Validate())
+	res := newConfigCheckResult(cfg)
 	if asJSON {
 		return maintEmit("config-check", res, stdout, stderr)
+	}
+	if len(res.TextLines) > 0 {
+		fmt.Fprintln(stdout, textLinesNote(res.TextLines))
 	}
 	if res.OK {
 		fmt.Fprintln(stdout, "config.md is current")

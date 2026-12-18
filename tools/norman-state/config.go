@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,13 +66,15 @@ type ConfigEntry struct {
 	Value   string
 	Comment string // text after "#", without the marker; informational
 
-	tail string // original text from the whitespace before "#" to end of line
-	raw  string // line text as it will be written
+	marker string // "- " or "* " when written as a list item, else ""
+	tail   string // original text from the whitespace before "#" to end of line
+	raw    string // line text as it will be written
 }
 
 type configLine struct {
-	text  string
-	entry *ConfigEntry // non-nil for key: value lines
+	text     string
+	entry    *ConfigEntry // non-nil for key: value lines
+	freeText bool         // note, prose or code block kept as written
 }
 
 // Config is the parsed prds/config.md. Every source line is kept (title,
@@ -82,36 +85,86 @@ type Config struct {
 	finalNewline bool
 }
 
+// configKeyRe is the shape of a config key. A line whose text before the
+// first colon is anything else (prose such as "Run make check before pushing:")
+// is free text.
+var configKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]*$`)
+
 // ParseConfig parses the contents of prds/config.md. A line is a section
-// heading ("## Name"), a comment or title (starts with "#"), blank, or
-// "key: value" with an optional trailing " # comment". The comment starts at
-// the first " #" after the colon, so a value that itself contains " #" is cut
-// there; "a#b" with no space before the "#" is left whole.
-func ParseConfig(data []byte) (*Config, error) {
+// heading ("## Name"), a comment or title (starts with "#"), blank, a
+// "key: value" entry, or free text. An entry starts at the beginning of the
+// line, optionally as a list item ("- key: value"), and may carry a trailing
+// " # comment"; the comment starts at the first " #" after the colon, so a
+// value that itself contains " #" is cut there, and "a#b" is left whole.
+// Free text is every other line: notes, indented lines and code blocks
+// (between ``` or ~~~ fences). It is kept as written and never read as keys,
+// so older configs with notes still parse and upgrade.
+func ParseConfig(data []byte) *Config {
 	c := &Config{}
 	srcLines, final := splitLines(data)
 	c.finalNewline = final
 	section := ""
-	for i, text := range srcLines {
+	fenced := false
+	for _, text := range srcLines {
 		line := strings.TrimSpace(text)
 		cl := configLine{text: text}
 		switch {
+		case strings.HasPrefix(line, "```"), strings.HasPrefix(line, "~~~"):
+			fenced = !fenced
+			cl.freeText = true
+		case fenced:
+			cl.freeText = true
 		case strings.HasPrefix(line, "## "):
 			section = strings.TrimSpace(strings.TrimPrefix(line, "## "))
 		case line == "", strings.HasPrefix(line, "#"):
 			// Title, comment or blank line: kept verbatim.
 		default:
-			key, rest, ok := strings.Cut(line, ":")
-			if !ok || strings.TrimSpace(key) == "" {
-				return nil, fmt.Errorf("config.md line %d: expected key: value, got %q", i+1, line)
-			}
-			e := &ConfigEntry{Section: section, Key: strings.TrimSpace(key), raw: text}
-			e.Value, e.Comment, e.tail = splitComment(rest)
-			cl.entry = e
+			cl.entry = parseConfigEntry(text, section)
+			cl.freeText = cl.entry == nil
 		}
 		c.lines = append(c.lines, cl)
 	}
-	return c, nil
+	return c
+}
+
+// parseConfigEntry reads text as "key: value" or "- key: value", or returns
+// nil when it is free text.
+func parseConfigEntry(text, section string) *ConfigEntry {
+	marker := ""
+	body := text
+	if strings.HasPrefix(body, "- ") || strings.HasPrefix(body, "* ") {
+		marker, body = body[:2], body[2:]
+	}
+	key, rest, ok := strings.Cut(body, ":")
+	key = strings.TrimRight(key, " \t") // "key : value" is still a key
+	if !ok || !configKeyRe.MatchString(key) {
+		return nil
+	}
+	e := &ConfigEntry{Section: section, Key: key, marker: marker, raw: text}
+	e.Value, e.Comment, e.tail = splitComment(rest)
+	return e
+}
+
+// TextLines returns the 1-based line numbers of free-text lines as ranges
+// ("3", "11-16"), for reporting. It is never nil.
+func (c *Config) TextLines() []string {
+	out := []string{}
+	for i := 0; i < len(c.lines); i++ {
+		if !c.lines[i].freeText {
+			continue
+		}
+		j := i
+		for j+1 < len(c.lines) && c.lines[j+1].freeText {
+			j++
+		}
+		if j == i {
+			out = append(out, strconv.Itoa(i+1))
+		} else {
+			out = append(out, fmt.Sprintf("%d-%d", i+1, j+1))
+		}
+		i = j
+	}
+	return out
 }
 
 // splitComment separates a trailing " # comment" from the text after a colon.
@@ -187,7 +240,7 @@ func (c *Config) set(section, key, value, comment string) {
 	for _, e := range c.Entries() {
 		if e.Key == key {
 			e.Value = value
-			e.raw = key + ": " + value + e.tail
+			e.raw = e.marker + key + ": " + value + e.tail
 			return
 		}
 	}
@@ -227,7 +280,7 @@ func (c *Config) insertPoint(section string) int {
 	head := -1
 	for i, l := range c.lines {
 		t := strings.TrimSpace(l.text)
-		if l.entry == nil && strings.HasPrefix(t, "## ") && strings.TrimSpace(strings.TrimPrefix(t, "## ")) == section {
+		if l.entry == nil && !l.freeText && strings.HasPrefix(t, "## ") && strings.TrimSpace(strings.TrimPrefix(t, "## ")) == section {
 			head = i
 			break
 		}
@@ -238,7 +291,7 @@ func (c *Config) insertPoint(section string) int {
 	at := head + 1
 	for i := head + 1; i < len(c.lines); i++ {
 		t := strings.TrimSpace(c.lines[i].text)
-		if strings.HasPrefix(t, "## ") {
+		if !c.lines[i].freeText && strings.HasPrefix(t, "## ") {
 			break
 		}
 		if t != "" {

@@ -115,7 +115,7 @@ func LoadConfig(r *os.Root, name string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ParseConfig(data)
+	return ParseConfig(data), nil
 }
 
 // SaveConfig writes c to name inside r atomically.

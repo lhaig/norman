@@ -218,11 +218,32 @@ func TestUpgradeWarnAddedBelowCustomMax(t *testing.T) {
 	}
 }
 
+// A config with free text upgrades: the missing keys are added, the text is
+// kept as written and its lines are reported.
+func TestUpgradeConfigWithFreeText(t *testing.T) {
+	const cfg = "## Notes\nFree text without a colon\n\n## Session Limits\n- max_tasks_per_session: 20\n"
+	dir := maintRepo(t, map[string]string{"config.md": cfg})
+	code, out, errOut := maintRun(t, "upgrade", "--dir", dir, "--apply")
+	if code != 0 || !strings.Contains(out, "kept as text (not key: value): config.md line 2\n") {
+		t.Fatalf("code %d out %q err %q", code, out, errOut)
+	}
+	got := readPrds(t, dir, "config.md")
+	added, removed := insertDiff(cfg, got)
+	if len(removed) != 0 || !strings.HasPrefix(got, "## Notes\nFree text without a colon\n") {
+		t.Errorf("text changed: removed %q\n%s", removed, got)
+	}
+	if strings.Count(got, "max_tasks_per_session:") != 1 || !slices.ContainsFunc(added, func(l string) bool { return strings.HasPrefix(l, "warn_at_tasks: 12") }) {
+		t.Errorf("want warn_at_tasks added and the list-style max not duplicated:\n%s", got)
+	}
+	_, jout, _ := maintRun(t, "upgrade", "--dir", dir, "--json")
+	var plan upgradePlan
+	if err := json.Unmarshal([]byte(jout), &plan); err != nil || !slices.Equal(plan.TextLines, []string{"2"}) {
+		t.Errorf("text_lines: %v %s", err, jout)
+	}
+}
+
 func TestUpgradeErrors(t *testing.T) {
 	dir := maintRepo(t, map[string]string{"config.md": "## A\nnot a key value\n"})
-	if code, _, errOut := maintRun(t, "upgrade", "--dir", dir, "--apply"); code != 1 || !strings.Contains(errOut, "line 2") {
-		t.Errorf("unparsable: code %d %q", code, errOut)
-	}
 	if code, _, _ := maintRun(t, "upgrade", "--dir", dir, "--fix-invalid"); code != 2 {
 		t.Errorf("--fix-invalid without --apply: code %d", code)
 	}
@@ -236,13 +257,14 @@ func TestConfigSetIntoEmptySection(t *testing.T) {
 	tests := []struct{ name, in, want string }{
 		{"heading only", "## Cleanup\n", "## Cleanup\nk: v\n"},
 		{"comment only, then next section", "## Cleanup\n# note\n\n## Other\nx: 1\n", "## Cleanup\n# note\nk: v\n\n## Other\nx: 1\n"},
+		// A "## " line inside a code block is text: a key never lands inside
+		// the block, whether the block names the section or sits in it.
+		{"code block names the section", "## Notes\n```\n## Cleanup\n```\n", "## Notes\n```\n## Cleanup\n```\n\n## Cleanup\nk: v\n"},
+		{"code block inside the section", "## Cleanup\nnote\n```\n## Example\n```\n", "## Cleanup\nnote\n```\n## Example\n```\nk: v\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c, err := ParseConfig([]byte(tt.in))
-			if err != nil {
-				t.Fatal(err)
-			}
+			c := ParseConfig([]byte(tt.in))
 			c.Set("Cleanup", "k", "v")
 			if got := string(c.Bytes()); got != tt.want {
 				t.Errorf("got %q, want %q", got, tt.want)

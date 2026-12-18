@@ -10,10 +10,7 @@ func TestConfigRoundTrip(t *testing.T) {
 	for _, name := range []string{"real-config.md", "config-odd.md", "empty.md"} {
 		t.Run(name, func(t *testing.T) {
 			data := readFixture(t, name)
-			c, err := ParseConfig(data)
-			if err != nil {
-				t.Fatal(err)
-			}
+			c := ParseConfig(data)
 			if got := c.Bytes(); string(got) != string(data) {
 				t.Errorf("round trip differs:\n got %q\nwant %q", got, data)
 			}
@@ -22,10 +19,7 @@ func TestConfigRoundTrip(t *testing.T) {
 }
 
 func TestConfigParseDetails(t *testing.T) {
-	c, err := ParseConfig(readFixture(t, "real-config.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := ParseConfig(readFixture(t, "real-config.md"))
 	var adv *ConfigEntry
 	for _, e := range c.Entries() {
 		if e.Key == "advisor_mode" {
@@ -38,10 +32,7 @@ func TestConfigParseDetails(t *testing.T) {
 	if v, _ := c.Get("build"); v != "cd tools/codex-agents && go build ./..." {
 		t.Errorf("build = %q", v)
 	}
-	odd, err := ParseConfig(readFixture(t, "config-odd.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	odd := ParseConfig(readFixture(t, "config-odd.md"))
 	// "a#b" without a space before the marker is not a comment; " #" is.
 	if v, _ := odd.Get("url"); v != "http://x.test/a#frag" {
 		t.Errorf("url = %q", v)
@@ -52,10 +43,7 @@ func TestConfigParseDetails(t *testing.T) {
 }
 
 func TestConfigSplitCommentAtFirstSpaceHash(t *testing.T) {
-	c, err := ParseConfig([]byte("x: a #b #c\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := ParseConfig([]byte("x: a #b #c\n"))
 	if v, _ := c.Get("x"); v != "a" {
 		t.Errorf("value = %q, want %q (cut at the first \" #\")", v, "a")
 	}
@@ -64,15 +52,9 @@ func TestConfigSplitCommentAtFirstSpaceHash(t *testing.T) {
 	}
 }
 
-func TestConfigParseRejectsGarbage(t *testing.T) {
-	if _, err := ParseConfig([]byte("## S\nnot a pair\n")); err == nil {
-		t.Error("expected error")
-	}
-}
-
 func TestConfigSetChangesOnlyThatLine(t *testing.T) {
 	data := readFixture(t, "real-config.md")
-	c, _ := ParseConfig(data)
+	c := ParseConfig(data)
 	c.Set("Cleanup", "sweep_mode", "auto")
 	diff := lineDiff(data, c.Bytes())
 	if len(diff) != 1 {
@@ -86,14 +68,14 @@ func TestConfigSetChangesOnlyThatLine(t *testing.T) {
 }
 
 func TestConfigSetAddsKeys(t *testing.T) {
-	c, _ := ParseConfig([]byte("# T\n\n## A\nx: 1\n\n## B\ny: 2\n"))
+	c := ParseConfig([]byte("# T\n\n## A\nx: 1\n\n## B\ny: 2\n"))
 	c.Set("A", "z", "3")
 	c.Set("New", "n", "4")
 	want := "# T\n\n## A\nx: 1\nz: 3\n\n## B\ny: 2\n\n## New\nn: 4\n"
 	if string(c.Bytes()) != want {
 		t.Errorf("got %q\nwant %q", c.Bytes(), want)
 	}
-	empty, _ := ParseConfig(nil)
+	empty := ParseConfig(nil)
 	empty.Set("S", "k", "v")
 	if string(empty.Bytes()) != "## S\nk: v\n" {
 		t.Errorf("empty = %q", empty.Bytes())
@@ -115,7 +97,7 @@ func TestConfigDefaultsAndAccessors(t *testing.T) {
 			t.Errorf("default %s = %q, want %q", k, got[k], v)
 		}
 	}
-	c, _ := ParseConfig([]byte("## Session Limits\nmax_tasks_per_session: 20\nwarn_at_tasks: abc\n"))
+	c := ParseConfig([]byte("## Session Limits\nmax_tasks_per_session: 20\nwarn_at_tasks: abc\n"))
 	if c.Int("max_tasks_per_session") != 20 {
 		t.Error("explicit value ignored")
 	}
@@ -128,7 +110,7 @@ func TestConfigDefaultsAndAccessors(t *testing.T) {
 }
 
 func TestConfigValidate(t *testing.T) {
-	real, _ := ParseConfig(readFixture(t, "real-config.md"))
+	real := ParseConfig(readFixture(t, "real-config.md"))
 	if r := real.Validate(); !r.OK() {
 		t.Errorf("real config should be valid, got %+v", r)
 	}
@@ -151,10 +133,7 @@ func TestConfigValidate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c, err := ParseConfig([]byte(tt.in))
-			if err != nil {
-				t.Fatal(err)
-			}
+			c := ParseConfig([]byte(tt.in))
 			r := c.Validate()
 			var invalid []string
 			for _, i := range r.Invalid {
@@ -197,10 +176,7 @@ func emptyProjectKeys(t *testing.T) string {
 }
 
 func TestConfigValidateEmptyProjectKeyIsMissing(t *testing.T) {
-	c, err := ParseConfig([]byte(emptyProjectKeys(t)))
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := ParseConfig([]byte(emptyProjectKeys(t)))
 	r := c.Validate()
 	if r.OK() {
 		t.Fatalf("empty project keys must not validate: %+v", r)

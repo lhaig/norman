@@ -48,7 +48,7 @@ Bring an existing project's `prds/` (task tables, phase headings, status words, 
    - If it doesn't exist: there's nothing more to upgrade. Tell the user to run `norman plan` or `norman import` to create one, and go to step 5.
    - If `prds/config.md` is absent but `.norman/config.md` exists: run the Mode 4 Step 0 migration (`.norman/` → `prds/`) first, then continue.
 
-3. **Dry run** — Run `norman-state upgrade` and show its output: missing keys (with default), invalid values, and unknown keys (flagged, never auto-removed; they may be removed settings or operator customisations). Valid keys are left untouched. If there are no differences, report "config.md is already current" and go to step 5. Otherwise ask the user:
+3. **Dry run** — Run `norman-state upgrade` and show its output: missing keys (with default), invalid values, unknown keys (flagged, never auto-removed; they may be removed settings or operator customisations), and the line numbers of free text it keeps as written (check them for a setting missing its colon). Valid keys are left untouched. If there are no differences, report "config.md is already current" and go to step 5. Otherwise ask the user:
    - **A. Apply all** — `norman-state upgrade --apply`, adding `--fix-invalid` if the value corrections are accepted; unknowns stay in place
    - **B. Choose per change** — walk each item; if every addition is accepted, run `--apply` (with `--fix-invalid` if every correction is accepted); otherwise edit `prds/config.md` by hand for the chosen subset. Unknown keys are removed only by hand, and only when the operator explicitly chooses to
    - **C. Cancel** — make no changes

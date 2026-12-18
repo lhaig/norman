@@ -83,6 +83,8 @@ security_max_reqs_per_prd: 8  # Mode 10 — requirements verified per PRD; extra
 sweep_mode: offer           # off | offer | auto — post-phase sweep (Mode 9)
 ```
 
+Settings are `key: value` lines (a list item `- key: value` also counts) at the start of a line, with an optional `  # comment`. Anything else (notes, prose, indented lines, code blocks) is kept as written and never read as a setting; `norman-state upgrade` and `config-check` list those lines as "kept as text", so a setting missing its colon is noticed.
+
 Model values are the Claude tier aliases (`opus`, `sonnet`, `haiku`) or any model id the harness accepts. On a harness that does not know the alias, apply the tier mapping in the SKILL.md harness table rather than failing.
 
 ### progress.md

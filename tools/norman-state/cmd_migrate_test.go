@@ -360,15 +360,19 @@ func TestMigrateInvalidConfigValueIsNotWork(t *testing.T) {
 	}
 }
 
-func TestMigrateUnreadableConfigDoesNotStopMigration(t *testing.T) {
+// Free text in config.md does not stop the config step: the missing keys are
+// added around it and the text is kept.
+func TestMigrateConfigWithFreeText(t *testing.T) {
 	dir := maintRepo(t, map[string]string{"TASKS.md": string(readCase(t, "four-col", "in", "TASKS.md")),
 		"config.md": "## Notes\nfree text without a colon\n"})
 	code, out, errOut := maintRun(t, "migrate", "--dir", dir, "--apply")
-	if code != 0 || !strings.Contains(out, "config.md not read, config step skipped") {
+	if code != 0 || !strings.Contains(out, "config: kept as text (not key: value): config.md line 2\n") ||
+		!strings.Contains(out, "config: did add advisor_mode: always") {
 		t.Fatalf("code %d out %q err %q", code, out, errOut)
 	}
-	if readPrds(t, dir, "config.md") != "## Notes\nfree text without a colon\n" {
-		t.Error("config.md changed")
+	cfg := readPrds(t, dir, "config.md")
+	if !strings.HasPrefix(cfg, "## Notes\nfree text without a colon\n") || !strings.Contains(cfg, "\nadvisor_mode: always") {
+		t.Errorf("config.md = %q", cfg)
 	}
 	if !strings.Contains(readPrds(t, dir, "TASKS.md"), "| # | Task | PRD | Status | Notes |") {
 		t.Error("TASKS.md not migrated")

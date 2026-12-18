@@ -80,7 +80,6 @@ type migrateState struct {
 	tasks, archive, config []byte
 	archiveOK, configOK    bool
 	cfg                    *Config
-	configErr              error
 	cfgPlan                upgradePlan
 }
 
@@ -108,13 +107,8 @@ func readMigrateState(r *os.Root) (*migrateState, error) {
 		return nil, err
 	}
 	if s.configOK {
-		if s.cfg, err = ParseConfig(s.config); err != nil {
-			// A config.md upgrade cannot read is the operator's to fix; it
-			// does not stop the TASKS.md migration.
-			s.configErr = err
-		} else {
-			s.cfgPlan = buildUpgradePlan(s.cfg)
-		}
+		s.cfg = ParseConfig(s.config)
+		s.cfgPlan = buildUpgradePlan(s.cfg)
 	}
 	return s, nil
 }
@@ -160,10 +154,11 @@ func migrate(r *os.Root, apply, wantDiff bool) (*migrateResult, error) {
 	switch {
 	case !st.configOK:
 		res.ConfigNotes = append(res.ConfigNotes, "config.md not found; config step skipped (run norman plan or import to create it)")
-	case st.configErr != nil:
-		res.ConfigNotes = append(res.ConfigNotes, fmt.Sprintf("config.md not read, config step skipped: %v", st.configErr))
 	default:
 		res.ConfigAdd = st.cfgPlan.Add
+		if t := st.cfgPlan.TextLines; len(t) > 0 {
+			res.ConfigNotes = append(res.ConfigNotes, textLinesNote(t))
+		}
 		for _, f := range st.cfgPlan.Correct {
 			res.ConfigNotes = append(res.ConfigNotes, fmt.Sprintf("invalid value left alone: %s: %q (%s); run norman-state upgrade --apply --fix-invalid", f.Key, f.From, f.Reason))
 		}
