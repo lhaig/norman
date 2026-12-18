@@ -372,3 +372,21 @@ func TestStartRefusesUnphasedRow(t *testing.T) {
 		t.Error("TASKS.md changed")
 	}
 }
+
+// A "|" inside a backtick code span that would push the row past its header
+// is read as text, so the PRD and Status cells stay where they are.
+func TestPipeInCodeSpanReadsAsText(t *testing.T) {
+	tf, err := ParseTasks([]byte("## Phase 1: X\n\n| # | Task | PRD | Status | Notes |\n|---|---|---|---|---|\n" +
+		"| 1.1 | Add `tool --agent <name> | --all` | [p.md](backlog/p.md) | TODO | n |\n" +
+		"| 1.2 | Stray ` backtick | | DONE (2026-01-02) | note | extra |\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := tf.Row("1.1")
+	if r == nil || r.Task != "Add `tool --agent <name> | --all`" || r.PRDPath != "backlog/p.md" || r.Status != "TODO" || r.Notes != "n" {
+		t.Fatalf("1.1 = %+v", r)
+	}
+	if r := tf.Row("1.2"); r == nil || r.Status != "DONE (2026-01-02)" || r.Notes != "note | extra" {
+		t.Fatalf("1.2 = %+v", r)
+	}
+}

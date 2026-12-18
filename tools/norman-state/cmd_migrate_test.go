@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -413,5 +414,40 @@ func TestMigrateJSON(t *testing.T) {
 	}
 	if code, _, _ := maintRun(t, "migrate", "--dir", dir, "extra"); code != 2 {
 		t.Errorf("stray argument: code %d", code)
+	}
+}
+
+// The code-span repair is reported on the rows it applies to and no others,
+// and a backtick run that is never closed, or closed by a run of another
+// length, does not hide a cell boundary.
+func TestMigrateCodeSpanRepairIsReportedPerRow(t *testing.T) {
+	plan, err := planMigrate(readCase(t, "code-span", "in", "TASKS.md"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, c := range plan.Changes {
+		if strings.Contains(c.Detail, `escaped "|" inside a code span`) {
+			got[c.ID] = true
+		}
+	}
+	want := map[string]bool{"1.1": true, "1.2": true, "1.5": true, "2.1": true}
+	if !maps.Equal(got, want) {
+		t.Errorf("rows reported as escaped = %v, want %v", got, want)
+	}
+	for _, tc := range []struct{ line, task, status string }{
+		{"| 9.1 | t `` x | | TODO ` | n | x |", "t `` x", "TODO `"},   // runs of 2 and 1 do not pair
+		{"| 9.2 | t ` | | TODO ` | n | x |", "t `", "TODO `"},         // span would leave too few cells
+		{"| 9.3 | t ` a | b `` c | | TODO | n |", "t ` a", ""},        // a run of 1 is not closed by a run of 2
+		{"| 9.4 | a `` b | `c|d` | TODO | n | x |", "a `` b", "TODO"}, // a lone run stays whole; `c|d` is still a span
+	} {
+		tf, err := ParseTasks([]byte("## Phase 9: X\n\n| # | Task | PRD | Status | Notes |\n|---|---|---|---|---|\n" + tc.line + "\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := strings.Fields(tc.line)[1]
+		if r := tf.Row(id); r == nil || r.Task != tc.task || r.Status != tc.status {
+			t.Errorf("%s = %+v, want task %q status %q", id, r, tc.task, tc.status)
+		}
 	}
 }

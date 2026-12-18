@@ -73,10 +73,11 @@ type mHead struct {
 }
 
 type mRow struct {
-	line   int
-	cells  []string
-	starts []int
-	end    int
+	line      int
+	cells     []string
+	starts    []int
+	end       int
+	spanPipes bool // a "|" inside a code span was read as text; it is escaped on output
 }
 
 type mTable struct {
@@ -138,7 +139,7 @@ func scanMigrate(name string, data []byte) *mFile {
 				tab.rep = append(tab.rep, i)
 			}
 		case scanRow:
-			tab.rows = append(tab.rows, mRow{i, cells, starts, end})
+			tab.rows = append(tab.rows, mRow{i, cells, starts, end, sc.spanPipes})
 			tab.head.rows++
 			if tab.head.first < 0 {
 				tab.head.first = tab.hdr
@@ -398,6 +399,9 @@ func migrateTable(f *mFile, t *mTable, repl map[int]string, add func(int, string
 		cells := slices.Clone(r.cells)
 		var repair []string
 		var extra *string // text after the last column of a table that has no Notes column
+		if r.spanPipes {
+			repair = append(repair, `escaped "|" inside a code span`)
+		}
 		if len(cells) > l.width {
 			line := strings.TrimSpace(f.lines[r.line])
 			if l.notes < 0 {

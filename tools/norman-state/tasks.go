@@ -298,6 +298,11 @@ func ParseTasks(data []byte) (*TaskFile, error) {
 		tl := taskLine{text: text, fenced: kind == scanFenced}
 		switch kind {
 		case scanRow:
+			if n := sc.lay.notes; sc.spanPipes && n == sc.lay.width-1 {
+				// A last-column Notes cell keeps its pipes as written, as a
+				// folded one does; only the cells before it are re-read.
+				cells[n] = strings.TrimSpace(line[starts[n]:end])
+			}
 			row, err := f.taskRow(i+1, text, line, cells, starts, end, sc.lay, cur)
 			if err != nil {
 				return nil, err
@@ -358,6 +363,7 @@ const (
 type tableScan struct {
 	fence, inTable bool
 	lay            *layout
+	spanPipes      bool // the last row read a "|" inside a code span as text
 }
 
 // next classifies text and, for a table line, returns its cells. Any line that
@@ -376,7 +382,16 @@ func (s *tableScan) next(text string) (k scanKind, cells []string, starts []int,
 		s.inTable, s.lay = false, nil
 		return scanFenced, nil, nil, 0
 	case strings.HasPrefix(line, "|"):
-		cells, starts, end = splitRowPos(line)
+		cells, starts, end = splitRowPos(line, false)
+		s.spanPipes = false
+		if s.inTable && s.lay != nil && len(cells) > s.lay.width {
+			// Too many cells: a "|" inside a `code span` is the likely cause.
+			// Read those as text when that gets closer to the header without
+			// going under it.
+			if c, st, e := splitRowPos(line, true); len(c) >= s.lay.width && len(c) < len(cells) {
+				cells, starts, end, s.spanPipes = c, st, e, true
+			}
+		}
 		if !s.inTable {
 			s.inTable = true
 			s.lay = nil
@@ -478,11 +493,12 @@ func FindTask(id string, files ...*TaskFile) (*Row, int, bool) {
 }
 
 // splitRowPos splits a trimmed markdown table row into trimmed cells. A "\|"
-// inside a cell is kept as-is (still escaped) and does not end the cell.
-// starts[i] is the offset in line where cell i begins (before its leading
-// space) and end is the offset of the closing "|", or len(line) when the row
-// has none.
-func splitRowPos(line string) (cells []string, starts []int, end int) {
+// inside a cell is kept as-is (still escaped) and does not end the cell. With
+// spans, an unescaped "|" inside a backtick code span does not end the cell
+// either, and is returned escaped as "\|". starts[i] is the offset in line
+// where cell i begins (before its leading space) and end is the offset of the
+// closing "|", or len(line) when the row has none.
+func splitRowPos(line string, spans bool) (cells []string, starts []int, end int) {
 	body := strings.TrimPrefix(line, "|")
 	off := len(line) - len(body)
 	end = len(line)
@@ -490,20 +506,62 @@ func splitRowPos(line string) (cells []string, starts []int, end int) {
 		body = body[:len(body)-1]
 		end--
 	}
+	var cell strings.Builder
+	flush := func(start int) {
+		cells = append(cells, strings.TrimSpace(cell.String()))
+		starts = append(starts, off+start)
+		cell.Reset()
+	}
 	start := 0
 	for i := 0; i < len(body); i++ {
 		switch {
 		case body[i] == '\\' && i+1 < len(body) && body[i+1] == '|':
+			cell.WriteString(`\|`)
 			i++
+		case spans && body[i] == '`':
+			close := codeSpanEnd(body, i)
+			if close < 0 { // a lone backtick run: plain text
+				n := len(body[i:]) - len(strings.TrimLeft(body[i:], "`"))
+				cell.WriteString(body[i : i+n])
+				i += n - 1
+				continue
+			}
+			span := body[i:close]
+			cell.WriteString(strings.ReplaceAll(unescapeCell(span), "|", `\|`))
+			i = close - 1
 		case body[i] == '|':
-			cells = append(cells, strings.TrimSpace(body[start:i]))
-			starts = append(starts, off+start)
+			flush(start)
 			start = i + 1
+		default:
+			cell.WriteByte(body[i])
 		}
 	}
-	cells = append(cells, strings.TrimSpace(body[start:]))
-	starts = append(starts, off+start)
+	flush(start)
 	return cells, starts, end
+}
+
+// codeSpanEnd returns the offset just past the code span that opens with the
+// backtick run at s[i], or -1 when no closing run of the same length follows.
+func codeSpanEnd(s string, i int) int {
+	n := 0
+	for i+n < len(s) && s[i+n] == '`' {
+		n++
+	}
+	for j := i + n; j < len(s); {
+		if s[j] != '`' {
+			j++
+			continue
+		}
+		k := j
+		for k < len(s) && s[k] == '`' {
+			k++
+		}
+		if k-j == n {
+			return k
+		}
+		j = k
+	}
+	return -1
 }
 
 func escapeCell(s string) string   { return strings.ReplaceAll(unescapeCell(s), "|", `\|`) }
