@@ -2,7 +2,7 @@ export const meta = {
   name: 'norman-secure',
   description: 'Security check: norman verify (3 lenses + mutation + critic) over PRD security requirements, plus an 8-area threat review with adversarially verified findings',
   phases: [
-    { title: 'Extract', detail: 'pull security/privacy requirements from each PRD', model: 'haiku' },
+    { title: 'Extract', detail: 'pull security/privacy requirements from each PRD' },
     { title: 'Verify', detail: '3 lens verifiers per requirement' },
     { title: 'Mutate', detail: 'break each PASS guarantee in a worktree; test must go red' },
     { title: 'Audit', detail: '8 threat-led area auditors' },
@@ -82,7 +82,7 @@ const trackA = async () => {
 Read ${prd} in full. Extract ONLY the requirements (user stories, functional and non-functional requirements, explicit constraints) that carry a SECURITY or PRIVACY guarantee: authentication, authorisation/ownership, visibility, blocks, rate limits, input validation, CSRF, encryption, secrets, data deletion/export/retention, consent, abuse prevention, what must never be published or exposed. Skip non-goals and pure UI/UX items.
 Keep at most ${A.maxPerPrd}, choosing the ones whose failure would hurt users most; set omitted to how many qualifying ones you left out.
 Ids: "${prd.replace(/^.*prd-/, '').replace(/\.md$/, '')}:<the PRD's own id, e.g. US-003 or FR-12>". criteria: the acceptance criteria verbatim or tightly paraphrased.`,
-      { model: 'haiku', phase: 'Extract', label: `extract:${prd.replace(/^.*prd-/, '')}`, schema: REQS }),
+      { model: A.quickModel, phase: 'Extract', label: `extract:${prd.replace(/^.*prd-/, '')}`, schema: REQS }),
     async (ex, prd) => {
       if (!ex) return { prd, judged: [], omitted: 0 }
       if (ex.omitted) log(`${prd}: ${ex.omitted} security requirements beyond the cap were not verified`)
@@ -98,7 +98,7 @@ ACCEPTANCE CRITERIA:
 ${req.criteria}
 
 Return PASS, FAIL or PARTIAL with specific evidence. Keep evidence under 1200 characters.`,
-            { phase: 'Verify', label: `verify:${req.id}:${lens.key}`, schema: VERDICT })))
+            { model: A.advisorModel, phase: 'Verify', label: `verify:${req.id}:${lens.key}`, schema: VERDICT })))
         const tests = [...new Set(votes.filter(Boolean).flatMap((v) => v.testNames || []))]
         return { id: req.id, text: req.text, verdict: combine(votes), tests,
           evidence: votes.map((x, i) => x ? `[${LENSES[i].key} ${x.verdict}] ${x.evidence}` : `[${LENSES[i].key} -] no vote`).join('\n') }
@@ -116,7 +116,7 @@ Mutation sweep. For each requirement below, make the smallest edit to the implem
 ${passed.map((p) => `- ${p.id}: ${p.text}\n  tests: ${p.tests.join(', ') || '(find them)'}`).join('\n')}
 
 killed=true means a test failed under the mutation. Put the mutation and the failing (or still-passing) test in detail, under 500 characters.`,
-        { phase: 'Mutate', label: `mutate:${res.prd.replace(/^.*prd-/, '')}`, schema: MUT, isolation: 'worktree' })
+        { model: A.advisorModel, phase: 'Mutate', label: `mutate:${res.prd.replace(/^.*prd-/, '')}`, schema: MUT, isolation: 'worktree' })
       if (mut) for (const r of mut.results) {
         const j = res.judged.find((x) => x.id === r.id)
         if (!j) continue
@@ -133,7 +133,7 @@ You are the norman completeness critic. Per-requirement verdicts:
 ${JSON.stringify(all.map((j) => ({ id: j.id, verdict: j.verdict, text: j.text, tests: j.tests })), null, 1)}
 
 Find what a per-requirement sweep structurally cannot: acceptance criteria no test exercises, requirements with no implementation, guarantees that hold on one route but whose sibling route (API vs HTML, htmx fragment vs full page, background job) was never checked. Spot-check the code for each gap you raise. Return only genuine gaps, kind PARTIAL or FAIL, target = the requirement id.`,
-    { phase: 'Critic', label: 'critic:requirements', schema: GAPS })
+    { model: A.advisorModel, phase: 'Critic', label: 'critic:requirements', schema: GAPS })
   if (critique) for (const g of critique.gaps) {
     const j = all.find((x) => x.id === g.target)
     if (!j) continue
@@ -161,7 +161,7 @@ AREA: ${area.name}
 ${area.brief}
 
 Report each finding with file and line, a concrete attack scenario (who, which request, what they gain), and evidence from the code. Severity: HIGH = another member's private data exposed/altered or account takeover; MEDIUM = meaningful abuse, DoS or weaker privacy; LOW = defence in depth. Do not report style issues, theoretical issues with no path, or anything an earlier review fixed unless it has regressed. In coverage, list what you examined (routes, files) so a critic can see what you skipped.`,
-      { agentType: 'security-auditor', phase: 'Audit', label: `audit:${area.key}`, schema: FINDINGS }),
+      { agentType: 'security-auditor', model: A.advisorModel, phase: 'Audit', label: `audit:${area.key}`, schema: FINDINGS }),
     async (res, area) => {
       if (!res) return { area: area.key, findings: [], coverage: 'auditor failed' }
       const judged = await parallel(res.findings.map((f) => async () => {
@@ -177,7 +177,7 @@ Scenario: ${f.scenario}
 Evidence: ${f.evidence}
 
 Return confirmed, a reason under 800 characters, and your own severity if confirmed.`,
-            { phase: 'Confirm', label: `confirm:${area.key}:${s.key}`, schema: CONFIRM })))
+            { model: A.advisorModel, phase: 'Confirm', label: `confirm:${area.key}:${s.key}`, schema: CONFIRM })))
         const v = votes.filter(Boolean)
         const yes = v.filter((x) => x.confirmed)
         return { ...f, confirmed: yes.length >= 2, votes: v.map((x, i) => `[${SKEPTICS[i] ? SKEPTICS[i].key : i} ${x.confirmed ? 'yes' : 'no'}] ${x.reason}`).join('\n'),
@@ -193,7 +193,7 @@ You are the completeness critic for a threat-led review. What each auditor cover
 ${areas.map((a) => `## ${a.area}\n${a.coverage}\nconfirmed findings: ${a.findings.filter((f) => f.confirmed).map((f) => f.title).join('; ') || 'none'}`).join('\n\n')}
 
 List the routes, handlers, background jobs or data flows that hold user data but NO auditor examined (check ${A.routeFiles} against the coverage). Spot-check the most sensitive uncovered ones yourself; for anything you find exploitable, kind=FAIL with file:line in reason. Otherwise kind=UNCOVERED.`,
-    { phase: 'Critic', label: 'critic:threats', schema: GAPS })
+    { model: A.advisorModel, phase: 'Critic', label: 'critic:threats', schema: GAPS })
   return { areas, critique }
 }
 

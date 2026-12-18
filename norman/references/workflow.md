@@ -95,6 +95,8 @@ The orchestrator does steps 1-4 of `security.md` inline (context, PRD selection,
 ```json
 {
   "repo": "/abs/path/to/repo",
+  "advisorModel": "opus",
+  "quickModel": "haiku",
   "product": "one sentence: what the app is and what sensitive data it holds",
   "context": "- stack, deployment topology (proxy, client-IP handling), anything an auditor must know",
   "priorReport": "prds/verification.md",
@@ -106,7 +108,7 @@ The orchestrator does steps 1-4 of `security.md` inline (context, PRD selection,
 }
 ```
 
-`repo`, `product`, `context`, `routeFiles`, `states`, `maxPerPrd`, `prds` and `areas` are required; every one is interpolated into agent prompts, so an unset value reaches the agents as the text "undefined". `priorReport` is optional.
+`advisorModel` and `quickModel` map from `advisor_model` and `quick_model` in config.md: extraction runs on `quickModel`, every other stage on `advisorModel`. `repo`, `product`, `context`, `routeFiles`, `states`, `maxPerPrd`, `prds` and `areas` are required; every one is interpolated into agent prompts, so an unset value reaches the agents as the text "undefined". `priorReport` is optional.
 
 **Result:**
 

@@ -142,6 +142,28 @@ test('secure: edgecases lens prompt carries args.states (M8)', async () => {
   assert.ok(callOf(calls, 'verify:thing:US-1:edgecases').prompt.includes('STATE-SENTINEL-42'))
 })
 
+test('secure: extract runs on quickModel, every other stage on advisorModel', async () => {
+  const { calls } = await runWorkflow('norman-secure.js', {
+    prds: ['prds/prd-thing.md'], areas: [{ key: 'authz', name: 'Authz', brief: 'b' }],
+    states: 's', repo: 'r', context: 'c', product: 'p', routeFiles: 'routes.go', maxPerPrd: 5,
+    advisorModel: 'ADV', quickModel: 'QUICK',
+  }, route({
+    'extract:': { requirements: [{ id: 'thing:US-1', text: 't', criteria: 'c' }], omitted: 0 },
+    'verify:': { verdict: 'PASS', evidence: 'e', tests: ['t_test.go'] },
+    'mutate:': { results: [] },
+    'audit:': { coverage: 'all', findings: [{ title: 'x', severity: 'HIGH', file: 'f.go', scenario: 's', evidence: 'e' }] },
+    'confirm:': { confirmed: true, reason: 'r', severity: 'HIGH' },
+    'critic:': { gaps: [] },
+  }))
+  for (const p of ['extract:', 'verify:', 'mutate:', 'audit:', 'confirm:', 'critic:']) {
+    assert.ok(labels(calls, p).length > 0, `no ${p} call`)
+  }
+  for (const c of calls) {
+    const want = c.opts.label.startsWith('extract:') ? 'QUICK' : 'ADV'
+    assert.equal(c.opts.model, want, `${c.opts.label} ran on ${c.opts.model}`)
+  }
+})
+
 test('harness: an unrouted agent label fails loudly', async () => {
   const { result } = await runWorkflow('norman-verify.js',
     { requirements: reqs, advisorModel: 'a' }, route({ nothing: null }))
