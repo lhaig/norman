@@ -5,9 +5,9 @@ description: "Generate a Product Requirements Document (PRD) for a new feature. 
 
 # PRD Generator
 
-**This skill is now part of Norman.** Use `norman prd` for the full workflow.
+This skill is the entry point for norman's Mode 1 (PRD); `norman prd` does the same.
 
-When triggered, execute Mode 1 (PRD) from the norman skill. The behavior is identical:
+When triggered, execute Mode 1 (PRD) from the norman skill:
 
 1. Ask 3-5 clarifying questions with lettered options
 2. Generate a structured PRD

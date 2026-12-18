@@ -56,7 +56,7 @@ Process results in task order, applying continue.md Step 6:
   ```
 
   Apply patches one task at a time and run the project test command after each apply, before its commit. If a patch conflicts, commit the tasks that applied cleanly and re-run the conflicting task as a fresh batch of 1.
-- **`final: REJECTED`** (failed review twice): do NOT commit. Mark BLOCKED in TASKS.md, log both reviews, ask the user.
+- **`final: REJECTED`** (failed review twice): do not commit. Run `norman-state block N --note '...'`, log both reviews in progress.md, ask the user.
 - **`final: FAILED`**: run the advisor-guided recovery from Mode 4 in the main loop (advisor diagnostician, then retry).
 - **`final: BLOCKED`**: present `report.question` to the user, then re-run that task with the answer included (a fresh batch of 1, or a plain worker spawn).
 - **`null` result** (user skipped the agent, or it died): leave the task ACTIVE in TASKS.md and report it.
@@ -86,7 +86,7 @@ The orchestrator extracts the requirement checklist first and passes it in `args
 
 `verdict` is `PASS`, `FAIL` or `PARTIAL`. `requirement` is the requirement text. `id` is present only in adversarial mode; in single mode match entries to the checklist by `requirement`. `critique` is `null` in single mode.
 
-**After the workflow returns:** if `critique` is non-null, apply each gap by downgrading the matching `judged` entry to `downgradeTo` (never upgrade). A lens vote that is `null` (agent skipped or died) is dropped, and a requirement whose votes all dropped stays `PARTIAL`. Write `prds/verification.md` from the reconciled array and follow SKILL.md Mode 5 steps 5-6 (present, handle gaps).
+**After the workflow returns:** if `critique` is non-null, apply each gap by downgrading the matching `judged` entry to `downgradeTo` (never upgrade). A lens vote that is `null` (agent skipped or died) is dropped, and a requirement whose votes all dropped stays `PARTIAL`. Write `prds/verification.md` from the reconciled array and follow `verify.md` steps 5-7 (present, sweep invariants, handle gaps).
 
 ## secure (`norman-secure.js`)
 

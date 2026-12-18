@@ -25,7 +25,7 @@ Do not read `prds/TASKS.md`; `norman-state` reports it. Read `prds/progress.md` 
 Run `norman-state next --json`. It returns `ready`, `resume` (ACTIVE), `blocked`, `waiting` and `other`; each entry has `id`, `phase`, `phase_name`, `task` (the task description), `prd_path`, `status`, `notes`, `waiting_on`, `unresolved`. `norman-state status` gives the per-phase summary.
 
 **Multiple phases have ready tasks:**
-Present a summary of ready tasks grouped by phase, built from `next`, and ask the user which task or phase to start with (see "Asking the user" in SKILL.md), with options like:
+Present a summary of ready tasks grouped by phase, built from `next`, and ask the user which task or phase to start with (see the "Asking the user" row of the harness table in SKILL.md), with options like:
 
 ```
 Ready tasks:
@@ -104,13 +104,13 @@ The advisor receives the task description, acceptance criteria, classified files
 - **SEQUENCE:** If multiple tasks are being planned, recommended execution order
 - **VERDICT:** `PROCEED` or `REVISE` — if REVISE, include what needs changing in the task definition
 
-If the advisor returns `REVISE`, update the task description in TASKS.md before spawning the worker. Log the advisor's guidance in progress.md.
+If the advisor returns `REVISE`, pass the revised scope to the worker with the advisor's guidance and log it in progress.md. `norman-state` cannot rewrite a task's text, so TASKS.md keeps the original wording.
 
 The advisor's APPROACH and RISKS are passed directly to the worker in Step 5.
 
 ### Step 3.5: Gather Project Rules (Once Per Session)
 
-**CRITICAL:** Subagents do NOT inherit the project instructions file on any harness. Before spawning any worker, read and cache:
+Subagents do not inherit the project instructions file on any harness. Before spawning any worker, read and cache:
 1. The project instructions file (`CLAUDE.md` on Claude Code, `AGENTS.md` on Codex — tech stack rules, forbidden libraries, conventions)
 2. The global instructions file (`~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md` — user preferences)
 3. Referenced context files (e.g., `context/tech-stack.md`)

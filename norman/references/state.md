@@ -19,7 +19,7 @@ prds/
   done/              # Completed PRDs
 ```
 
-**CRITICAL:** Task status lives ONLY in `prds/TASKS.md` (active) and `prds/TASKS-archive.md` (collapsed phases). Norman does NOT maintain a separate task file.
+Task status lives only in `prds/TASKS.md` (active) and `prds/TASKS-archive.md` (collapsed phases). Norman keeps no separate task file.
 
 `norman-state` is the only writer of TASKS.md, TASKS-archive.md and PRD folder moves (add-phase, import-prd, start, done, block, prune); never hand-edit or git mv them.
 

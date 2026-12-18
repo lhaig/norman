@@ -109,7 +109,7 @@ Return PASS, FAIL or PARTIAL with specific evidence. Keep evidence under 1200 ch
       const passed = res.judged.filter((j) => j.verdict === 'PASS')
       if (!passed.length) return res
       const mut = await agent(`${RULES}
-EXCEPTION to read-only: you are running in your own git worktree; you MAY edit Go source temporarily, but you MUST restore every file (git checkout -- <file>) before you finish, and leave git status clean.
+Exception to read-only: you are running in your own git worktree, so you may edit source files temporarily. Restore every file (git checkout -- <file>) before you finish and leave git status clean, because a weakened check left behind would ship.
 
 Mutation sweep. For each requirement below, make the smallest edit to the implementation that breaks its guarantee (remove a check, widen a filter, skip an ownership test), run the named tests (or find the test that should guard it), record whether a test went red, then restore the file. One mutation at a time.
 

@@ -1,6 +1,6 @@
 ---
 name: norman
-description: "Autonomous project execution with crash recovery. Triggers on: norman, start norman, continue norman, run the norman, set up project, resume project, norman plan, norman import, norman verify, norman secure, security review, norman upgrade, norman sweep, norman prd, create a prd, write prd for, plan this feature, requirements for, spec out."
+description: "Autonomous project execution with crash recovery. Triggers on: norman, start norman, continue norman, run the norman, set up project, resume project, norman plan, norman import, norman verify, norman secure, norman security review, norman upgrade, norman sweep, norman prd."
 ---
 
 # Norman - Project Execution

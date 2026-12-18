@@ -6,7 +6,7 @@ Start with: "norman plan" or "plan a norman"
 
 ### Phase 1: Discovery
 
-Ask the user questions to understand scope, with structured options (see "Asking the user" in SKILL.md):
+Ask the user questions to understand scope, with structured options (see the "Asking the user" row of the harness table in SKILL.md):
 
 - **What are you building?** (new feature / refactor / bug fix / migration)
 - **What's the scope?** (single file / multiple files / cross-cutting / full module)
