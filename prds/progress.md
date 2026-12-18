@@ -164,3 +164,8 @@
 
 ## 2026-12-18 - follow-up to 7.1: level-2 near miss with a matching stub
 - The user chose to fix this now. A level-2 near miss such as "## Phase 13 — A" whose number is held only by the matching TASKS.md stub keeps that number ("## Phase 13: A"), instead of becoming "## Phase 21: Phase 13 — A". Only level-1 headings use the "promoted in place" report line. 9 mutations of the 7.1 rules, all GUARDED.
+
+## 2026-12-18 — 7.2 FR-2: leave `Phase N <words>: Name` headings unchanged and list them under needs a decision, suggesting a ### sub-section of Phase N — DONE
+
+- "Phase N <words>: Name" headings (archive sections with rows, level 1 or 2, and level-2 TASKS.md stubs) are left as written with one needs-a-decision entry suggesting a ### sub-section of Phase N; verify allows unphased rows only under such headings; advisor MINOR: orchestrator added a full heading-line comparison, removed two redundant checks in isHeld found by mutation, added a colon-in-name case and a shared migrateTwice test helper; 7 mutations GUARDED. Not covered: a level-1 TASKS.md stub of this form (consistent with the existing level-2-only stub handling)
+- PATTERN: testing - a mutation that survives because another check covers the same case points at a redundant check; remove one so each rule is guarded on its own

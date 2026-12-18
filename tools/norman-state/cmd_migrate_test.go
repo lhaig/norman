@@ -454,6 +454,24 @@ func TestMigrateCodeSpanRepairIsReportedPerRow(t *testing.T) {
 	}
 }
 
+// migrateTwice plans a migration and plans it again on the output; it fails
+// the test if either run errors or the second run still changes anything.
+func migrateTwice(t *testing.T, tasks, archive string) (plan, again *migratePlan) {
+	t.Helper()
+	plan, err := planMigrate([]byte(tasks), []byte(archive))
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err = planMigrate(plan.Tasks, plan.Archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.changed() {
+		t.Errorf("second run still changes: %+v", again.Changes)
+	}
+	return plan, again
+}
+
 func TestMigratePromotesH1PhaseHeadings(t *testing.T) {
 	arch := func(heads ...string) string {
 		var b strings.Builder
@@ -496,10 +514,7 @@ func TestMigratePromotesH1PhaseHeadings(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			plan, err := planMigrate([]byte(tt.tasks), []byte(tt.archive))
-			if err != nil {
-				t.Fatal(err)
-			}
+			plan, _ := migrateTwice(t, tt.tasks, tt.archive)
 			got, gotTasks := headingLines(plan.Archive), headingLines(plan.Tasks)
 			for _, w := range tt.want {
 				if !slices.Contains(got, w) {
@@ -521,14 +536,6 @@ func TestMigratePromotesH1PhaseHeadings(t *testing.T) {
 			}
 			if tt.detail != "" && !slices.ContainsFunc(plan.Changes, func(c migrateChange) bool { return c.Detail == tt.detail }) {
 				t.Errorf("no change reported as %q: %+v", tt.detail, plan.Changes)
-			}
-			// Second run has nothing to do and the result parses.
-			again, err := planMigrate(plan.Tasks, plan.Archive)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if again.changed() {
-				t.Errorf("second run still changes: %+v", again.Changes)
 			}
 			if !tt.linked {
 				return
@@ -555,4 +562,88 @@ func TestMigratePromotesH1PhaseHeadings(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMigrateHeldPhaseSuffixHeadings(t *testing.T) {
+	const hdr = "| # | Task | PRD | Status | Notes |\n|---|------|-----|--------|-------|\n"
+	cur := "# Tasks\n\n## Phase 20: Current\n\n" + hdr + "| 20.1 | A | | TODO | |\n\n"
+	stub := func(h string) string {
+		return h + " — 1 task completed 2026-03-01 (see [TASKS-archive.md](TASKS-archive.md))\n"
+	}
+	sect := func(h, rows string) string {
+		return "# Tasks Archive\n\n" + h + "\n\n" + hdr + rows
+	}
+	rows := "| 15.1 | T | | DONE (2026-03-01) | |\n"
+	tests := []struct {
+		name, tasks, archive string
+		heads                []string // heading lines that must survive byte-identical
+		decisions            int      // decisions mentioning "###" and "Phase 15"
+		normalised           string   // text that must appear in the archive output, if set
+		same                 bool     // every heading line of both files is unchanged
+	}{
+		{"level-2 stub and section", cur + stub("## Phase 15 follow-up: N"), sect("## Phase 15 follow-up: N", rows),
+			[]string{"## Phase 15 follow-up: N — 1 task completed 2026-03-01 (see [TASKS-archive.md](TASKS-archive.md))", "## Phase 15 follow-up: N"}, 2, "", true},
+		{"level-1 section", cur, sect("# Phase 15 follow-up: N", rows),
+			[]string{"# Phase 15 follow-up: N"}, 1, "", true},
+		{"rows are still normalised", cur,
+			sect("## Phase 15 follow-up: N", "| 15.1 | T | | DONE (2026-03-01) | |\n| 15.2 | U | | DEFERRED | |\n"),
+			[]string{"## Phase 15 follow-up: N"}, 1, "| 15.2 | U | | BLOCKED", true},
+		{"no rows and not a stub", cur + "## Phase 15 follow-up: notes\n", "# Tasks Archive\n",
+			[]string{"## Phase 15 follow-up: notes"}, 0, "", true},
+		{"colon form is untouched", cur, sect("## Phase 15: N", rows), []string{"## Phase 15: N"}, 0, "", true},
+		{"em dash form is renumbered", cur, sect("## Phase 15 — N", rows), []string{"## Phase 15: N"}, 0, "", false},
+		{"separator form with a colon in the name", cur, sect("## Phase 15 — N: part two", rows), []string{"## Phase 15: N: part two"}, 0, "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			plan, again := migrateTwice(t, tt.tasks, tt.archive)
+			got := append(headingLines(plan.Tasks), headingLines(plan.Archive)...)
+			if in := append(headingLines([]byte(tt.tasks)), headingLines([]byte(tt.archive))...); tt.same && !slices.Equal(got, in) {
+				t.Errorf("headings changed:\n got %q\nwant %q", got, in)
+			}
+			for _, h := range tt.heads {
+				if !slices.Contains(got, h) {
+					t.Errorf("headings %q lack %q", got, h)
+				}
+			}
+			for _, h := range got {
+				if strings.Contains(h, ": Phase 15 follow-up") {
+					t.Errorf("heading %q was renumbered", h)
+				}
+			}
+			var n int
+			for _, d := range plan.Decisions {
+				if strings.Contains(d.Detail, "###") && strings.Contains(d.Detail, "Phase 15") {
+					n++
+				}
+				if strings.Contains(d.Detail, "has no matching heading") {
+					t.Errorf("extra stub decision: %+v", d)
+				}
+			}
+			if n != tt.decisions {
+				t.Errorf("held decisions = %d, want %d: %+v", n, tt.decisions, plan.Decisions)
+			}
+			if plan.Stats.Decisions != len(plan.Decisions) {
+				t.Errorf("Stats.Decisions = %d, want %d", plan.Stats.Decisions, len(plan.Decisions))
+			}
+			if tt.normalised != "" && !strings.Contains(string(plan.Archive), tt.normalised) {
+				t.Errorf("archive lacks %q:\n%s", tt.normalised, plan.Archive)
+			}
+			if len(again.Decisions) != len(plan.Decisions) {
+				t.Errorf("second run decisions = %d, want %d", len(again.Decisions), len(plan.Decisions))
+			}
+		})
+	}
+
+	t.Run("unrelated unphased row still fails", func(t *testing.T) {
+		// planMigrate numbers a leading table itself, so call the check directly.
+		held := "## Phase 15 follow-up: N\n\n" + hdr + rows
+		stray := "# Tasks Archive\n\n" + hdr + "| 9.1 | Stray | | DONE (2026-03-01) | |\n\n" + held
+		if err := verifyMigrated(&migratePlan{Archive: []byte(held)}, nil, []byte(held)); err != nil {
+			t.Errorf("held rows rejected: %v", err)
+		}
+		if err := verifyMigrated(&migratePlan{Archive: []byte(stray)}, nil, []byte(stray)); err == nil {
+			t.Error("unphased row outside a held heading accepted")
+		}
+	})
 }

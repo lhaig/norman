@@ -58,6 +58,16 @@ const canonicalSeparator = "|---|------|-----|--------|-------|"
 
 var nearMissRe = regexp.MustCompile(`^Phase ([0-9]+) ?(?:—|-|\.|:) ?(\S.*)$`)
 
+// heldPhaseRe matches "Phase N <words>: Name" where <words> is not a separator,
+// for example "Phase 15 follow-up: Name". Such a heading is left as written.
+var heldPhaseRe = regexp.MustCompile(`^Phase ([0-9]+) ([^\s—\-.:][^:]*?): ?(\S.*)$`)
+
+// isHeld reports whether h is a "Phase N <words>: Name" heading that migrate
+// leaves unchanged and lists under needs a decision.
+func (h *mHead) isHeld() bool {
+	return heldPhaseRe.MatchString(h.text)
+}
+
 type mHead struct {
 	line  int    // index of the heading line; -1 before any heading
 	level int    // 1 for "# ", 2 for "## "
@@ -213,6 +223,10 @@ func numberHeadings(archive, tasks *mFile, plan *migratePlan) {
 		for _, h := range f.allHeads() {
 			switch {
 			case h.valid:
+			case h.isHeld() && (h.rows > 0 || (fi == 1 && h.level == 2 && collapsedHeadingRe.MatchString(h.text))):
+				n := heldPhaseRe.FindStringSubmatch(h.text)[1]
+				plan.Decisions = append(plan.Decisions, migrateChange{File: f.name, Line: h.line + 1, Kind: kindDecision,
+					Detail: fmt.Sprintf("heading %q is not a phase heading and is left unchanged; make it a \"###\" sub-section under \"## Phase %s: ...\" or rename it \"## Phase N: Name\" (its rows stay unphased until then)", h.text, n)})
 			case h.rows > 0:
 				h.newText = h.text
 				if m := nearMissRe.FindStringSubmatch(h.text); m != nil {
@@ -608,8 +622,23 @@ func verifyMigrated(p *migratePlan, tasksIn, archiveIn []byte) error {
 		if err != nil {
 			return fmt.Errorf("%s: migrated file does not parse: %w", c.name, err)
 		}
-		if w := tf.UnphasedWarning(); w != "" {
-			return fmt.Errorf("%s: migrated file still has unphased rows: %s", c.name, w)
+		out := scanMigrate(c.name, c.out)
+		heldRows := map[int]bool{} // 1-based lines of rows under a held heading
+		for _, t := range out.tabs {
+			if t.head.isHeld() {
+				for _, r := range t.rows {
+					heldRows[r.line+1] = true
+				}
+			}
+		}
+		var stray []int
+		for _, l := range tf.UnphasedLines() {
+			if !heldRows[l] {
+				stray = append(stray, l)
+			}
+		}
+		if len(stray) > 0 {
+			return fmt.Errorf("%s: migrated file still has unphased rows: lines %s", c.name, lineRanges(stray))
 		}
 		idsIn, idsOut := taskIDs(c.name, c.in), taskIDs(c.name, c.out)
 		if !slices.Equal(idsIn, idsOut) {
