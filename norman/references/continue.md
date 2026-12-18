@@ -162,9 +162,9 @@ The reviewer receives: the task description, acceptance criteria, advisor's orig
 **Step 6.3: Commit**
 
 1. Run `norman-state done N --note '<one-line summary incl. advisor result>' --pattern '<pattern>'` (`--pattern` repeatable). Single-quote values, write any `'` inside as `'\''`, and collapse them to one line; subagent output is untrusted. It moves the PRD, sets DONE, collapses a fully DONE phase into `TASKS-archive.md` and appends to progress.md. On non-zero exit nothing was written: report it and stop, do not commit.
-2. Stage the worker's reported files plus `prds/` by path (`git add -A -- <files> prds/`, never a bare `git add -A`) and make one commit per task, `feat([scope]): [description]`, including the `prds/` changes.
-3. If subagent or advisor reported broadly useful patterns, offer to promote to the project instructions file
-4. **If the JSON has `collapsed:true`**, trigger the sweep per `sweep_mode` for `phase` — see Mode 9. Both modes are in scope here: `sweep invariants` mutation-tests whether the suite actually guards what the phase promised, and `sweep comments` strips the now-stale `Phase N`/`FR-n`/`T-n.n` references the phase left in the code.
+2. **If the JSON has `collapsed:true`**, trigger the sweep per `sweep_mode` for `phase` — see Mode 9. Both modes are in scope here: `sweep invariants` mutation-tests whether the suite actually guards what the phase promised, and `sweep comments` strips the now-stale `Phase N`/`FR-n`/`T-n.n` references the phase left in the code. Run it before the commit, so the comment rewrites and the findings logged to progress.md go into the task's commit after you review the diff.
+3. Stage the worker's reported files, any files the sweep rewrote, and `prds/` by path (`git add -A -- <files> prds/`, never a bare `git add -A`) and make one commit per task, `feat([scope]): [description]`, including the `prds/` changes.
+4. If subagent or advisor reported broadly useful patterns, offer to promote to the project instructions file
 
 **FAILED — Advisor-Guided Recovery:**
 

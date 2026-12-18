@@ -48,7 +48,7 @@ prds/
 - **Support** (`quick_model`) — classifies tasks, gathers context, compresses progress.
 
 **Non-negotiables, every mode:**
-- Task status lives ONLY in `prds/TASKS.md` and `prds/TASKS-archive.md`. All `prds/` bookkeeping goes through the `norman-state` CLI; never hand-edit them or move PRDs. Before the first `norman-state` call of a session run `sh scripts/check-norman-state.sh` (next to this file); if it exits non-zero, show its output (the `make install` or `make norman-state` build command) and stop. Never build it yourself.
+- Task status lives ONLY in `prds/TASKS.md` and `prds/TASKS-archive.md`. Only the `norman-state` CLI writes them or moves PRDs; never hand-edit them. Append to progress.md and edit config.md directly. Before the first `norman-state` call of a session run `sh scripts/check-norman-state.sh` (next to this file); if it exits non-zero, show its output (the `make install` or `make norman-state` build command) and stop. Never build it yourself.
 - Workers write a failing test for the acceptance criteria before implementing. A DONE report without test file paths and passing test output is treated as FAILED.
 - Subagents do not inherit the project instructions file. The orchestrator reads it once and injects the rules into every subagent prompt.
 - Classification is advisory. A bad or missing classification falls back to the default agent and continues; it never ends a task.

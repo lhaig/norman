@@ -39,9 +39,9 @@ This mode is expensive: several hundred agents on the advisor model, and several
 
    Every agent prompt carries the same ground rules: read-only except the mutation agents, never commit, never edit `prds/`, never contact production or use production credentials, run tests narrowly, cite file and line.
 
-   **After the workflow returns, before anything else:** run `git status` in the main working tree and `git worktree list`. Mutation agents are told to restore their edits and to work only in their own worktree, but on the first run one left a weakened check in the main tree (`canRequestManage = true`). Revert any such change with `git checkout -- <file>` after reading the diff, and never commit until the tree matches the reviewed commit.
+   **After the workflow returns, before anything else:** run `git status` in the main working tree and `git worktree list`. Mutation agents are told to restore their edits and to work only in their own worktree, but one has left a weakened check in the main tree before. Revert any such change with `git checkout -- <file>` after reading the diff, and never commit until the tree matches the reviewed commit.
 
-   Expect the skeptics to be too agreeable. On the first run all 49 findings were confirmed. The confirmation stage does not prove a finding is real; the failing test written in step 7 does.
+   Expect the skeptics to be too agreeable: in practice they confirm nearly everything. The confirmation stage does not prove a finding is real; the failing test written in step 7 does.
 
 6. **Write the report.** Save to `prds/verification.md` (replace the previous report, which stays in git history) with:
    - a confirmed-findings table ranked by severity: area, severity, finding, file and line, scenario;

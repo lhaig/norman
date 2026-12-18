@@ -45,6 +45,6 @@ Sweep findings are coverage gaps, not bugs, and the sweep does not fix them. Nor
 
 1. Append the findings to `prds/progress.md` under the phase or verification they came from.
 2. Offer to turn accepted gaps into tasks — a new phase in `prds/TASKS.md` with PRDs in `prds/backlog/`, same shape as Mode 5 step 7. Which gaps are worth a test is a priority call and belongs to the user.
-3. The comments mode rewrites in place and does not commit. Review the diff, then fold it into the phase-collapse commit from Step 6.3 rather than committing separately.
+3. The comments mode rewrites in place and does not commit. Review the diff, then fold it into the commit of the task that collapsed the phase (Step 6.3 step 3), or the prune commit (Mode 6), rather than committing separately.
 
 If a sweep produces a behaviour change, that is a bug in the sweep. Revert it and report — do not commit it and do not open a task for it.
