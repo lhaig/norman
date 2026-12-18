@@ -169,3 +169,7 @@
 
 - "Phase N <words>: Name" headings (archive sections with rows, level 1 or 2, and level-2 TASKS.md stubs) are left as written with one needs-a-decision entry suggesting a ### sub-section of Phase N; verify allows unphased rows only under such headings; advisor MINOR: orchestrator added a full heading-line comparison, removed two redundant checks in isHeld found by mutation, added a colon-in-name case and a shared migrateTwice test helper; 7 mutations GUARDED. Not covered: a level-1 TASKS.md stub of this form (consistent with the existing level-2-only stub handling)
 - PATTERN: testing - a mutation that survives because another check covers the same case points at a redundant check; remove one so each rule is guarded on its own
+
+## 2026-12-18 — 7.3 FR-3: when an id is in TASKS.md (not DONE) and TASKS-archive.md, the decision says the archive copy is likely stale — DONE
+
+- A duplicate id with exactly one TASKS.md copy (not DONE after status mapping) and one archive copy gets "; the archive copy at TASKS-archive.md:M is likely stale"; other duplicates keep the old text; advisor PASS; orchestrator reworded a comment and added two cases (1+2 copies, both in archive with the first not DONE) for two surviving mutations; 7 mutations GUARDED

@@ -315,6 +315,7 @@ func (p *migratePlan) reportDuplicates(files []*mFile) {
 	type loc struct {
 		file string
 		line int
+		done bool
 	}
 	seen := map[string][]loc{}
 	var order []string
@@ -325,7 +326,10 @@ func (p *migratePlan) reportDuplicates(files []*mFile) {
 				if _, ok := seen[id]; !ok {
 					order = append(order, id)
 				}
-				seen[id] = append(seen[id], loc{f.name, r.line + 1})
+				// Reads the Status column as written. In a row with extra cells the
+				// status may sit elsewhere; that can only add or drop the stale hint.
+				done := parseStatusKind(mappedStatus(unescapeCell(cellAt(r.cells, t.lay.status)))) == StatusDone
+				seen[id] = append(seen[id], loc{f.name, r.line + 1, done})
 			}
 		}
 	}
@@ -338,9 +342,21 @@ func (p *migratePlan) reportDuplicates(files []*mFile) {
 		for _, x := range l {
 			parts = append(parts, fmt.Sprintf("%s:%d", x.file, x.line))
 		}
-		p.Decisions = append(p.Decisions, migrateChange{File: l[0].file, Line: l[0].line, Kind: kindDecision, ID: id,
-			Detail: "duplicate task id at " + strings.Join(parts, ", ")})
+		detail := "duplicate task id at " + strings.Join(parts, ", ")
+		if len(l) == 2 && l[0].file == "TASKS.md" && l[1].file == "TASKS-archive.md" && !l[0].done {
+			detail += "; the archive copy at " + parts[1] + " is likely stale"
+		}
+		p.Decisions = append(p.Decisions, migrateChange{File: l[0].file, Line: l[0].line, Kind: kindDecision, ID: id, Detail: detail})
 	}
+}
+
+// mappedStatus is the status migrate writes for raw: the mapped value, or the
+// trimmed original when mapStatus does not recognise it.
+func mappedStatus(raw string) string {
+	if next, _, ok := mapStatus(raw); ok {
+		return next
+	}
+	return strings.TrimSpace(raw)
 }
 
 func cellAt(cells []string, i int) string {

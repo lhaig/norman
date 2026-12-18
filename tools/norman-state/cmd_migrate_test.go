@@ -647,3 +647,57 @@ func TestMigrateHeldPhaseSuffixHeadings(t *testing.T) {
 		}
 	})
 }
+
+func TestMigrateDuplicateStaleHint(t *testing.T) {
+	doc := func(title string, statuses ...string) string {
+		var b strings.Builder
+		b.WriteString("# " + title + "\n\n## Phase 33: Dupes\n\n| # | Task | PRD | Status | Notes |\n|---|------|-----|--------|-------|\n")
+		for _, s := range statuses {
+			b.WriteString("| 33.7 | Task | | " + s + " | |\n")
+		}
+		return b.String()
+	}
+	const base = "duplicate task id at "
+	tests := []struct {
+		name    string
+		tasks   string
+		archive string
+		want    string
+	}{
+		{"tasks TODO archive DONE", doc("Tasks", "TODO"), doc("Tasks Archive", "DONE (2026-03-01)"),
+			base + "TASKS.md:7, TASKS-archive.md:7; the archive copy at TASKS-archive.md:7 is likely stale"},
+		{"tasks PARTIAL archive DONE", doc("Tasks", "PARTIAL"), doc("Tasks Archive", "DONE"),
+			base + "TASKS.md:7, TASKS-archive.md:7; the archive copy at TASKS-archive.md:7 is likely stale"},
+		{"tasks unrecognised status", doc("Tasks", "maybe"), doc("Tasks Archive", "DONE"),
+			base + "TASKS.md:7, TASKS-archive.md:7; the archive copy at TASKS-archive.md:7 is likely stale"},
+		{"tasks DONE with date", doc("Tasks", "DONE (2026-03-01)"), doc("Tasks Archive", "DONE"),
+			base + "TASKS.md:7, TASKS-archive.md:7"},
+		{"tasks SUPERSEDED maps to DONE", doc("Tasks", "SUPERSEDED"), doc("Tasks Archive", "DONE"),
+			base + "TASKS.md:7, TASKS-archive.md:7"},
+		{"both copies in tasks", doc("Tasks", "TODO", "TODO"), doc("Tasks Archive"),
+			base + "TASKS.md:7, TASKS.md:8"},
+		{"both copies in archive", doc("Tasks"), doc("Tasks Archive", "TODO", "DONE"),
+			base + "TASKS-archive.md:7, TASKS-archive.md:8"},
+		{"three copies", doc("Tasks", "TODO", "TODO"), doc("Tasks Archive", "DONE"),
+			base + "TASKS.md:7, TASKS.md:8, TASKS-archive.md:7"},
+		{"three copies, two in archive", doc("Tasks", "TODO"), doc("Tasks Archive", "DONE", "DONE"),
+			base + "TASKS.md:7, TASKS-archive.md:7, TASKS-archive.md:8"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			plan, err := planMigrate([]byte(tt.tasks), []byte(tt.archive))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, d := range plan.Decisions {
+				if d.ID == "33.7" && strings.HasPrefix(d.Detail, base) {
+					got = append(got, d.Detail)
+				}
+			}
+			if len(got) != 1 || got[0] != tt.want {
+				t.Errorf("decisions %q, want [%q]", got, tt.want)
+			}
+		})
+	}
+}
