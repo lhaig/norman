@@ -171,7 +171,7 @@ func (f *mFile) allHeads() []*mHead {
 func numberHeadings(archive, tasks *mFile, plan *migratePlan) {
 	used := map[int]bool{}
 	// held counts the valid headings per number; stubName is the name of a
-	// TASKS.md collapsed stub, so a level-1 archive heading can claim a number
+	// TASKS.md collapsed stub, so a near-miss archive heading can claim a number
 	// held only by its own stub.
 	held := map[int]int{}
 	stubName := map[int]string{}
@@ -223,8 +223,9 @@ func numberHeadings(archive, tasks *mFile, plan *migratePlan) {
 					case !used[n]:
 						h.newNum, h.newText = n, m[2]
 						h.promote = h.level == 1 && h.line >= 0
-					case stubOnly && h.level == 1 && h.line >= 0:
-						h.newNum, h.newText, h.promote = n, m[2], true
+					case stubOnly && h.line >= 0:
+						h.newNum, h.newText = n, m[2]
+						h.promote = h.level == 1
 						held[n]++ // claimed: a second heading must not reuse it
 					}
 					if h.newNum != 0 {

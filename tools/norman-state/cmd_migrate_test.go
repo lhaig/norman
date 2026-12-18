@@ -474,20 +474,25 @@ func TestMigratePromotesH1PhaseHeadings(t *testing.T) {
 		want, wantNot        []string // archive headings
 		wantTasks            []string // TASKS.md headings
 		linked               bool     // every collapsed stub names an archive phase
+		detail               string   // a change reported with exactly this text
 	}{
 		{"matching stub", cur + stub("13", "A"), arch("# Phase 13: A"),
-			[]string{"## Phase 13: A"}, []string{"# Phase 13: A", "## Phase 21: Phase 13: A"}, nil, true},
+			[]string{"## Phase 13: A"}, []string{"# Phase 13: A", "## Phase 21: Phase 13: A"}, nil, true,
+			`"# Phase 13: A" -> "## Phase 13: A" (promoted in place)`},
 		{"free number", cur, arch("# Phase 15: C"),
-			[]string{"## Phase 15: C"}, []string{"# Phase 15: C", "## Phase 21: Phase 15: C"}, nil, true},
+			[]string{"## Phase 15: C"}, []string{"# Phase 15: C", "## Phase 21: Phase 15: C"}, nil, true, ""},
 		{"stub with another name", cur + stub("13", "Other"), arch("# Phase 13: A"),
-			[]string{"# Phase 13: A", "## Phase 21: Phase 13: A"}, []string{"## Phase 13: A"}, nil, false},
+			[]string{"# Phase 13: A", "## Phase 21: Phase 13: A"}, []string{"## Phase 13: A"}, nil, false, ""},
 		{"used by a different heading", cur + "## Phase 13: Other\n\n| # | Task | PRD | Status | Notes |\n|---|------|-----|--------|-------|\n| 13.1 | X | | TODO | |\n",
 			arch("# Phase 13: A"),
-			[]string{"# Phase 13: A", "## Phase 21: Phase 13: A"}, []string{"## Phase 13: A"}, nil, true},
+			[]string{"# Phase 13: A", "## Phase 21: Phase 13: A"}, []string{"## Phase 13: A"}, nil, true, ""},
+		{"level-2 near miss with matching stub", cur + stub("13", "A"), "# Tasks Archive\n\n## Phase 13 — A\n\n| # | Task | PRD | Status | Notes |\n|---|------|-----|--------|-------|\n| 13.1 | T | | DONE (2026-03-01) | |\n",
+			[]string{"## Phase 13: A"}, []string{"## Phase 13 — A", "## Phase 21: Phase 13 — A"}, nil, true,
+			`"## Phase 13 — A" -> "## Phase 13: A"`},
 		{"stub claimed once", cur + stub("13", "A"), arch("# Phase 13: A", "# Phase 13: A"),
-			[]string{"## Phase 13: A", "# Phase 13: A", "## Phase 21: Phase 13: A"}, nil, nil, true},
+			[]string{"## Phase 13: A", "# Phase 13: A", "## Phase 21: Phase 13: A"}, nil, nil, true, ""},
 		{"level-1 heading in TASKS.md", cur + "# Phase 3: Foo\n\n| # | Task | PRD | Status | Notes |\n|---|------|-----|--------|-------|\n| 3.1 | X | | TODO | |\n",
-			arch(), nil, nil, []string{"## Phase 3: Foo"}, true},
+			arch(), nil, nil, []string{"## Phase 3: Foo"}, true, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -513,6 +518,9 @@ func TestMigratePromotesH1PhaseHeadings(t *testing.T) {
 				if h1 := "#" + strings.TrimPrefix(w, "##"); slices.Contains(gotTasks, h1) {
 					t.Errorf("TASKS.md headings %q keep %q", gotTasks, h1)
 				}
+			}
+			if tt.detail != "" && !slices.ContainsFunc(plan.Changes, func(c migrateChange) bool { return c.Detail == tt.detail }) {
+				t.Errorf("no change reported as %q: %+v", tt.detail, plan.Changes)
 			}
 			// Second run has nothing to do and the result parses.
 			again, err := planMigrate(plan.Tasks, plan.Archive)

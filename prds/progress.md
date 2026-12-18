@@ -161,3 +161,6 @@
 - Archive "# Phase N: Name" promoted in place when N is free or held only by the matching TASKS.md stub (claimed once); advisor MINOR, all 3 test issues fixed by orchestrator; 7 mutations GUARDED, level-1 restriction kept per FR-1 (level-2 near miss with matching stub still renumbered, raised with user)
 - PATTERN: norman-state - numberHeadings tracks a held count and stub name per number; extend that map for new heading-number rules instead of adding parallel bookkeeping
 - PATTERN: testing - gate table-test assertions on explicit boolean fields, never on substrings of the case name
+
+## 2026-12-18 - follow-up to 7.1: level-2 near miss with a matching stub
+- The user chose to fix this now. A level-2 near miss such as "## Phase 13 — A" whose number is held only by the matching TASKS.md stub keeps that number ("## Phase 13: A"), instead of becoming "## Phase 21: Phase 13 — A". Only level-1 headings use the "promoted in place" report line. 9 mutations of the 7.1 rules, all GUARDED.
