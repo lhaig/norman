@@ -23,7 +23,7 @@ Task status lives only in `prds/TASKS.md` (active) and `prds/TASKS-archive.md` (
 
 `norman-state` is the only writer of TASKS.md, TASKS-archive.md and PRD folder moves (add-phase, import-prd, start, done, block, prune); never hand-edit or git mv them.
 
-PRD folders map to stage: `research/` drafted, `backlog/` ready, `active/` in progress, `done/` completed.
+Each of the four folders holds an empty `.gitkeep` so git keeps it when it has no PRDs. PRD folders map to stage: `research/` drafted, `backlog/` ready, `active/` in progress, `done/` completed.
 
 ### TASKS.md Format
 

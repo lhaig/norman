@@ -181,3 +181,8 @@
 - PATTERN: norman-state - a row that needs a decision is never also repaired; keep it as written, or only move its cells into the canonical columns, and say so in the decision
 - Sweep of Phase 7 (done during the tasks): invariants, 31 overlay mutations across the four tasks and the level-2 follow-up, all GUARDED; comments, one FR-4 citation removed from a test comment, no other task or phase references in the changed code.
 - Behaviour notes for upgrades: intent's "## Phase 48 & 53: ..." heading is now kept and listed as a decision instead of being renumbered; testdata short/want row 1.2 is no longer padded (it is a decision row).
+
+## 2026-12-19 — 8.1 migrate adds .gitkeep to the four prds/ folders; start, done and import-prd add it when they create a folder; plan.md, maintenance.md and state.md say so — DONE
+
+- migrate adds an empty .gitkeep to research/backlog/active/done when missing (a folder without one is a change); start, done and import-prd add it when they create a folder; rollbacks remove .gitkeep before the folder; docs in plan.md, maintenance.md, state.md
+- PATTERN: norman-state - a rollback that removes a folder it created must remove that folder's .gitkeep first, or Remove fails silently and leaves the folder

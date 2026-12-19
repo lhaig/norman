@@ -36,7 +36,7 @@ Does this look right? Any tasks to add, remove, or reorder?
 ### Phase 3: Generate Files
 
 Once approved:
-1. Create `prds/` directory structure if it doesn't exist (research/, backlog/, active/, done/)
+1. Create `prds/` directory structure if it doesn't exist (research/, backlog/, active/, done/), each with an empty `.gitkeep` so git keeps the folder
 2. For each approved phase, run `norman-state add-phase` with the JSON on stdin, built with a heredoc or `jq` so quotes and pipes in task text are escaped: `{"name": "...", "tasks": [{"task": "...", "prd": "", "notes": "needs: 1.2"}]}`. It creates `prds/TASKS.md` if missing and numbers the phase after the highest in TASKS.md and TASKS-archive.md. `prd` may be empty for plan-only tasks; when given it must be a path like `backlog/x.md` to an existing file. Dependencies go in `notes`.
 3. Create `prds/config.md` (auto-detect project commands from package.json/Makefile/pyproject.toml/go.mod)
 4. Create `prds/progress.md`

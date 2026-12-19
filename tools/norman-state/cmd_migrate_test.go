@@ -408,14 +408,7 @@ func TestMigrateConcurrentChangeRefuses(t *testing.T) {
 
 func TestMigrateJSON(t *testing.T) {
 	dir := migrateFixture(t)
-	code, out, errOut := maintRun(t, "migrate", "--dir", dir, "--json")
-	if code != 0 {
-		t.Fatal(errOut)
-	}
-	var res migrateResult
-	if err := json.Unmarshal([]byte(out), &res); err != nil {
-		t.Fatal(err)
-	}
+	res := migrateJSON(t, dir)
 	if res.NothingToDo || res.Applied || len(res.Changes) == 0 || len(res.Folders) != 4 || res.Stats.StatusesMapped == 0 {
 		t.Errorf("%+v", res)
 	}

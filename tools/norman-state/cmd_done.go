@@ -220,7 +220,7 @@ func doDone(o *stateOpts, note string, patterns []string) (doneResult, error) {
 			return doneResult{}, err
 		}
 		if created {
-			undo = append(undo, func() error { return s.r.Remove("done") })
+			undo = append(undo, func() error { return removeCreatedDir(s.r, "done") })
 		}
 		oldAbs := filepath.Join(s.Prds, filepath.FromSlash(oldRel))
 		newAbs := filepath.Join(s.Prds, filepath.FromSlash(newRel))

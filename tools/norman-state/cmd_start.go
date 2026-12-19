@@ -110,7 +110,7 @@ func doStart(o *stateOpts) (stateResult, error) {
 	createdActive := false
 	removeActive := func() {
 		if createdActive {
-			_ = s.r.Remove("active") // only succeeds when still empty
+			_ = removeCreatedDir(s.r, "active") // only succeeds when otherwise empty
 		}
 	}
 	if oldRel != "" {

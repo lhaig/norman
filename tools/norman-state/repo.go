@@ -314,8 +314,10 @@ func (s *tasksState) unchanged() error {
 
 // ensureDir creates the directory name under r when it is missing (git does
 // not track empty directories, so a fresh clone may lack prds/active/ or
-// prds/done/). created reports whether this call made it, so a caller that
-// later fails can remove it again.
+// prds/done/) and puts an empty .gitkeep in it so git keeps the folder.
+// created reports whether this call made the directory, so a caller that
+// later fails can remove it again with removeCreatedDir. An existing
+// directory is left as it is, with no .gitkeep added.
 func ensureDir(r *os.Root, name string) (created bool, err error) {
 	if _, err := r.Lstat(name); !errors.Is(err, fs.ErrNotExist) {
 		return false, err
@@ -323,5 +325,42 @@ func ensureDir(r *os.Root, name string) (created bool, err error) {
 	if err := r.Mkdir(name, 0o755); err != nil {
 		return false, fmt.Errorf("create %s/: %w", name, err)
 	}
+	if _, err := ensureGitkeep(r, name); err != nil {
+		_ = removeCreatedDir(r, name)
+		return false, err
+	}
 	return true, nil
+}
+
+// ensureGitkeep creates an empty name/.gitkeep unless an entry of any kind is
+// already there; an existing entry is never rewritten. created reports
+// whether this call made the file.
+func ensureGitkeep(r *os.Root, name string) (created bool, err error) {
+	p := name + "/.gitkeep"
+	if _, err := r.Lstat(p); err == nil {
+		return false, nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return false, fmt.Errorf("check %s: %w", p, err)
+	}
+	f, err := r.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, fs.ErrExist) {
+		return false, nil // another writer made it first
+	}
+	if err != nil {
+		return false, fmt.Errorf("create %s: %w", p, err)
+	}
+	if err := f.Close(); err != nil {
+		_ = r.Remove(p) // nothing is left behind for the caller to undo
+		return false, fmt.Errorf("create %s: %w", p, err)
+	}
+	return true, nil
+}
+
+// removeCreatedDir undoes ensureDir: it removes name/.gitkeep and then name.
+// The directory is removed only while it is otherwise empty.
+func removeCreatedDir(r *os.Root, name string) error {
+	if err := r.Remove(name + "/.gitkeep"); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return r.Remove(name)
 }

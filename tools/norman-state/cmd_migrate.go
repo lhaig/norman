@@ -33,6 +33,7 @@ var migrateFolders = []string{"research", "backlog", "active", "done"}
 //	{"changes":[{"file","line","kind","id","detail"}],
 //	 "decisions":[...same shape...],
 //	 "folders":["research",...],      folders created (or to create)
+//	 "gitkeep":["research",...],      folders that get an empty .gitkeep
 //	 "config_add":[{"section","key","value","comment"}],
 //	 "config_notes":["..."],
 //	 "stats":{"rows_before","rows_after","phases_added","headings_normalised",
@@ -45,6 +46,7 @@ type migrateResult struct {
 	Changes     []migrateChange `json:"changes"`
 	Decisions   []migrateChange `json:"decisions"`
 	Folders     []string        `json:"folders"`
+	Gitkeep     []string        `json:"gitkeep"`
 	ConfigAdd   []upgradeAdd    `json:"config_add"`
 	ConfigNotes []string        `json:"config_notes"`
 	Stats       migrateStats    `json:"stats"`
@@ -141,14 +143,21 @@ func migrate(r *os.Root, apply, wantDiff bool) (*migrateResult, error) {
 		return nil, err
 	}
 	res := &migrateResult{
-		Changes: nonNil(plan.Changes), Decisions: nonNil(plan.Decisions), Folders: []string{},
+		Changes: nonNil(plan.Changes), Decisions: nonNil(plan.Decisions), Folders: []string{}, Gitkeep: []string{},
 		ConfigAdd: []upgradeAdd{}, ConfigNotes: []string{}, Stats: plan.Stats,
 	}
 	for _, d := range migrateFolders {
 		if _, err := r.Lstat(d); errors.Is(err, fs.ErrNotExist) {
 			res.Folders = append(res.Folders, d)
+			res.Gitkeep = append(res.Gitkeep, d)
+			continue
 		} else if err != nil {
 			return nil, fmt.Errorf("check %s/: %w", d, err)
+		}
+		if _, err := r.Lstat(d + "/.gitkeep"); errors.Is(err, fs.ErrNotExist) {
+			res.Gitkeep = append(res.Gitkeep, d)
+		} else if err != nil {
+			return nil, fmt.Errorf("check %s/.gitkeep: %w", d, err)
 		}
 	}
 	switch {
@@ -163,7 +172,7 @@ func migrate(r *os.Root, apply, wantDiff bool) (*migrateResult, error) {
 			res.ConfigNotes = append(res.ConfigNotes, fmt.Sprintf("invalid value left alone: %s: %q (%s); run norman-state upgrade --apply --fix-invalid", f.Key, f.From, f.Reason))
 		}
 	}
-	res.NothingToDo = !plan.changed() && len(res.Folders) == 0 && len(res.ConfigAdd) == 0
+	res.NothingToDo = !plan.changed() && len(res.Folders) == 0 && len(res.Gitkeep) == 0 && len(res.ConfigAdd) == 0
 	if wantDiff {
 		res.Diff = unifiedDiff(migTasks, st.tasks, plan.Tasks) + unifiedDiff(migArchive, st.archive, plan.Archive)
 	}
@@ -183,7 +192,7 @@ func migrate(r *os.Root, apply, wantDiff bool) (*migrateResult, error) {
 	if !st.unchanged(r) {
 		return nil, errors.New("prds/ changed while migrating; nothing written")
 	}
-	if err := writeMigrated(r, st, plan, res.Folders, newConfig); err != nil {
+	if err := writeMigrated(r, st, plan, res.Folders, res.Gitkeep, newConfig); err != nil {
 		return nil, err
 	}
 	res.Applied = true
@@ -197,9 +206,9 @@ func nonNil(c []migrateChange) []migrateChange {
 	return c
 }
 
-// writeMigrated writes the archive, TASKS.md, the missing folders and then
-// config.md. When a step fails it undoes the earlier ones.
-func writeMigrated(r *os.Root, st *migrateState, plan *migratePlan, folders []string, newConfig []byte) error {
+// writeMigrated writes the archive, TASKS.md, the missing folders, the missing
+// .gitkeep files and then config.md. When a step fails it undoes the earlier ones.
+func writeMigrated(r *os.Root, st *migrateState, plan *migratePlan, folders, gitkeep []string, newConfig []byte) error {
 	var undo []func() error
 	rollback := func(cause error) error {
 		var errs []string
@@ -231,7 +240,16 @@ func writeMigrated(r *os.Root, st *migrateState, plan *migratePlan, folders []st
 			return rollback(err)
 		}
 		if made {
-			undo = append(undo, func() error { return r.Remove(d) })
+			undo = append(undo, func() error { return removeCreatedDir(r, d) })
+		}
+	}
+	for _, d := range gitkeep {
+		made, err := ensureGitkeep(r, d)
+		if err != nil {
+			return rollback(err)
+		}
+		if made {
+			undo = append(undo, func() error { return r.Remove(d + "/.gitkeep") })
 		}
 	}
 	if newConfig != nil {
@@ -272,6 +290,9 @@ func printMigrate(w io.Writer, res *migrateResult, apply bool) {
 	}
 	for _, d := range res.Folders {
 		fmt.Fprintf(w, "folder: %s create prds/%s/\n", verb, d)
+	}
+	for _, d := range res.Gitkeep {
+		fmt.Fprintf(w, "file: %s create prds/%s/.gitkeep\n", verb, d)
 	}
 	for _, a := range res.ConfigAdd {
 		fmt.Fprintf(w, "config: %s add %s: %s (under ## %s)\n", verb, a.Key, a.Value, a.Section)

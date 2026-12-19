@@ -62,12 +62,16 @@ func runImportPrd(args []string, _ io.Reader, stdout, stderr io.Writer) int {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fail(fmt.Errorf("prds/backlog/%s: %w", name, err))
 	}
-	if err := sd.r.MkdirAll("backlog", 0o750); err != nil {
+	createdBacklog, err := ensureDir(sd.r, "backlog")
+	if err != nil {
 		return fail(err)
 	}
 	from := filepath.Join(sd.Prds, "research", name)
 	to := filepath.Join(sd.Prds, "backlog", name)
 	if err := gitMv(sd.Root, from, to); err != nil {
+		if createdBacklog {
+			_ = removeCreatedDir(sd.r, "backlog")
+		}
 		msg := err.Error()
 		if strings.Contains(msg, "not under version control") {
 			msg += " (the PRD is untracked: git add it first, or move it with a plain mv)"
